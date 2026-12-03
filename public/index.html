@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="en-ZA">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>BSI Sales KPI</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Open+Sans:wght@400;600;700&display=swap" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: { sans: ['Gilroy', 'Open Sans', 'system-ui', 'sans-serif'] },
+          colors: {
+            plum: { DEFAULT: '#83488E', dark: '#5E2F67', light: '#F3EAF5' },
+            water: { DEFAULT: '#92B5B5', light: '#E9F1F1' },
+            mist: '#E2E8F5',
+          },
+        },
+      },
+    };
+  </script>
+  <style>
+    [hidden] { display: none !important; }
+    .num { font-variant-numeric: tabular-nums; }
+  </style>
+</head>
+<body class="bg-mist/40 text-slate-800 font-sans min-h-screen">
+
+  <!-- Sign in -->
+  <section id="signin" hidden class="min-h-screen flex items-center justify-center p-6">
+    <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-8 w-full max-w-sm">
+      <img src="https://bsi-institute.co.za/wp-content/uploads/elementor/thumbs/bsi-logo-slogan-q5tqdd2pymwg10k203kl5yly1n7ux6tre7bkk4o6ao.png" alt="BSI" class="h-12 mb-6" />
+      <h1 class="text-xl font-bold text-plum mb-1">Sales KPI</h1>
+      <p class="text-sm text-slate-500 mb-6">Sign in with your BSI email. We'll send you a sign-in link.</p>
+      <form id="signin-form" class="space-y-3">
+        <input id="signin-email" type="email" required placeholder="name@bsi-institute.co.za"
+          class="w-full border border-slate-300 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-plum" />
+        <button class="w-full bg-plum hover:bg-plum-dark text-white font-semibold rounded-lg py-2">Send sign-in link</button>
+      </form>
+      <p id="signin-msg" class="text-sm mt-4 text-slate-600"></p>
+    </div>
+  </section>
+
+  <!-- App -->
+  <section id="app" hidden>
+    <header class="bg-white border-b border-slate-200">
+      <div class="max-w-7xl mx-auto px-4 py-3 flex flex-wrap items-center gap-3">
+        <img src="https://bsi-institute.co.za/wp-content/uploads/elementor/thumbs/bsi-logo-slogan-q5tqdd2pymwg10k203kl5yly1n7ux6tre7bkk4o6ao.png" alt="BSI" class="h-10" />
+        <div class="mr-auto">
+          <div class="text-lg font-bold text-plum leading-tight">Sales KPI</div>
+          <div id="sync-note" class="text-xs text-slate-500"></div>
+        </div>
+        <nav id="tabs" class="flex gap-1 bg-slate-100 rounded-lg p-1 text-sm"></nav>
+        <select id="rep-pick" hidden class="border border-slate-300 rounded-lg px-2 py-1.5 text-sm"></select>
+        <input id="month" type="month" class="border border-slate-300 rounded-lg px-2 py-1.5 text-sm" />
+        <button id="signout" class="text-sm text-slate-500 hover:text-plum">Sign out</button>
+      </div>
+    </header>
+
+    <main class="max-w-7xl mx-auto px-4 py-6 space-y-6">
+      <div id="error" hidden class="bg-red-50 border border-red-200 text-red-800 rounded-lg p-3 text-sm"></div>
+
+      <div id="view-kpis" class="space-y-6">
+        <div class="flex items-baseline gap-3">
+          <h2 id="scope-title" class="text-xl font-bold"></h2>
+          <span id="period-note" class="text-sm text-slate-500"></span>
+        </div>
+
+        <!-- The seven measures -->
+        <div id="measures" class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4"></div>
+
+        <!-- Activity + warnings -->
+        <div id="activity" class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4"></div>
+
+        <!-- Funnel -->
+        <div class="bg-white rounded-xl border border-slate-200 p-4">
+          <div class="flex items-baseline justify-between mb-3">
+            <h3 class="font-semibold">Open deals by step</h3>
+            <span class="text-xs text-slate-500">Percentage complete per step (Pipeline 3.0). Value only counts from step 6, when a quote is on the table.</span>
+          </div>
+          <div id="funnel" class="space-y-1.5"></div>
+        </div>
+
+        <!-- Team table -->
+        <div id="team-wrap" hidden class="bg-white rounded-xl border border-slate-200 p-4 overflow-x-auto">
+          <h3 class="font-semibold mb-3">By rep</h3>
+          <table class="w-full text-sm num">
+            <thead class="text-left text-slate-500 border-b">
+              <tr><th class="py-2 pr-3">Rep</th><th class="pr-3 text-right">Invoiced</th><th class="pr-3 text-right">Budget</th><th class="pr-3 text-right">Coverage</th><th class="pr-3 text-right">Meetings</th><th class="pr-3 text-right">Quotes</th><th class="pr-3 text-right">Win rate</th><th class="pr-3 text-right">No next step</th></tr>
+            </thead>
+            <tbody id="team-rows"></tbody>
+          </table>
+        </div>
+
+        <p class="text-xs text-slate-500">How the targets work: you set a rand budget per rep per month. Deals needed = budget ÷ average deal. Quotes needed = deals ÷ win rate. Meetings needed = quotes × meetings per quote. Ratios use each rep's last 12 months once they have 5 decided quotes, otherwise the team's.</p>
+      </div>
+
+      <!-- Targets (Sales Manager) -->
+      <div id="view-targets" hidden class="space-y-6">
+        <div class="flex items-center gap-3">
+          <h2 class="text-xl font-bold mr-auto">Targets</h2>
+          <label class="text-sm">Year <input id="target-year" type="number" class="border border-slate-300 rounded-lg px-2 py-1 w-24 ml-1" /></label>
+        </div>
+        <div class="bg-white rounded-xl border border-slate-200 p-4 overflow-x-auto">
+          <h3 class="font-semibold mb-1">Monthly sales budget per rep (R, excl VAT)</h3>
+          <p class="text-xs text-slate-500 mb-3">The only number you type. Changes save when you leave the box.</p>
+          <table class="text-sm num"><thead id="targets-head"></thead><tbody id="targets-body"></tbody></table>
+        </div>
+        <div class="bg-white rounded-xl border border-slate-200 p-4 overflow-x-auto">
+          <h3 class="font-semibold mb-1">Ratio overrides</h3>
+          <p class="text-xs text-slate-500 mb-3">Leave blank to use the measured ratio. Fill in only when one big deal or an odd month distorts a rep's numbers.</p>
+          <table class="text-sm num">
+            <thead class="text-left text-slate-500"><tr><th class="pr-4 py-1">Rep</th><th class="pr-4">Average deal (R)</th><th class="pr-4">Win rate (%)</th><th class="pr-4">Meetings per quote</th></tr></thead>
+            <tbody id="overrides-body"></tbody>
+          </table>
+        </div>
+        <div class="flex gap-3">
+          <button id="sync-now" class="bg-plum hover:bg-plum-dark text-white text-sm font-semibold rounded-lg px-4 py-2">Refresh deals from the CRM now</button>
+          <span id="sync-msg" class="text-sm text-slate-600 self-center"></span>
+        </div>
+      </div>
+    </main>
+  </section>
+
+  <!-- Drill-down -->
+  <div id="drill" hidden class="fixed inset-0 bg-slate-900/40 flex items-start justify-center p-4 overflow-y-auto z-50">
+    <div class="bg-white rounded-xl shadow-xl w-full max-w-5xl mt-10">
+      <div class="flex items-center justify-between border-b px-4 py-3">
+        <h3 id="drill-title" class="font-semibold"></h3>
+        <button id="drill-close" class="text-slate-500 hover:text-plum text-sm">Close</button>
+      </div>
+      <div class="p-4 overflow-x-auto">
+        <table class="w-full text-sm num">
+          <thead class="text-left text-slate-500 border-b"><tr><th class="py-2 pr-3">Deal</th><th class="pr-3">Client</th><th class="pr-3">Rep</th><th class="pr-3">Step</th><th class="pr-3 text-right">Value</th><th class="pr-3">Next action</th><th class="pr-3">Due</th><th></th></tr></thead>
+          <tbody id="drill-rows"></tbody>
+        </table>
+        <p id="drill-empty" hidden class="text-sm text-slate-500 py-6 text-center">No deals here.</p>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="/app.js"></script>
+</body>
+</html>

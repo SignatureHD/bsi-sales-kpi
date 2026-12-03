@@ -1,0 +1,17 @@
+{
+  "name": "bsi-sales-kpi",
+  "version": "1.0.0",
+  "private": true,
+  "description": "BSI Sales KPI dashboard: BSI Sales FY27 pipeline, sales maths, coverage and invoiced actuals",
+  "main": "server.js",
+  "type": "commonjs",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "start": "node server.js",
+    "test": "node test/kpi.test.js"
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "^2.45.0",
+    "express": "^4.19.2"
+  }
+}
