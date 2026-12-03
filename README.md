@@ -33,3 +33,15 @@ npm start
 ## Sign-in
 
 Supabase magic link. In Supabase → Authentication → URL Configuration, set the Site URL to the dashboard address and add it to Redirect URLs.
+
+## Agreements billed monthly (SLA / MSA)
+
+One deal per agreement in BSI Sales FY27, valued at the full contract (excl VAT), with the SLA or MSA attached in **Quote (PDF)**. Three fields set the billing:
+
+| Field | Example | Blank means |
+|---|---|---|
+| Billing Start | 1 Feb 2027 | close date, else month won |
+| Deposit % | 30 | 100 (once-off) |
+| Instalments | 12 | 1 (once-off) |
+
+Schedule: start month = deposit + first instalment; then one instalment a month for the rest. Win rate, average deal and Signed count the full value once. Pipeline coverage and Expected invoicing use the monthly schedule.

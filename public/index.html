@@ -108,6 +108,20 @@
           </div>
         </div>
 
+        <!-- Expected invoicing -->
+        <div class="bg-white rounded-xl border border-slate-200 p-4 space-y-4">
+          <div class="flex flex-wrap items-baseline justify-between gap-2">
+            <h3 class="font-semibold">Expected invoicing <span id="exp-year" class="text-slate-400 font-normal"></span></h3>
+            <span class="text-xs text-slate-500">From signed deals and quotes (steps 6–7), using each deal's billing terms: deposit plus monthly instalments from Billing Start.</span>
+          </div>
+          <div id="exp-stats" class="grid gap-3 sm:grid-cols-4"></div>
+          <div class="h-64"><canvas id="exp-chart"></canvas></div>
+          <div id="exp-agreements-wrap" class="overflow-x-auto" hidden>
+            <div class="text-sm font-semibold mb-2">Agreements billed monthly</div>
+            <table class="w-full text-sm num"><thead class="text-left text-slate-500 border-b"><tr><th class="py-1.5 pr-3">Deal</th><th class="pr-3">Rep</th><th class="pr-3">Status</th><th class="pr-3 text-right">Total</th><th class="pr-3 text-right">Deposit</th><th class="pr-3 text-right">First month</th><th class="pr-3 text-right">Monthly</th><th class="pr-3">Runs</th><th class="pr-3 text-right">This year</th><th class="pr-3 text-right">Next year +</th></tr></thead><tbody id="exp-agreements"></tbody></table>
+          </div>
+        </div>
+
         <!-- Funnel -->
         <div class="bg-white rounded-xl border border-slate-200 p-4">
           <div class="flex items-baseline justify-between mb-3">

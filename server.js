@@ -6,7 +6,7 @@ const path = require('path');
 const express = require('express');
 const { createClient } = require('@supabase/supabase-js');
 const { syncAll, dealUrl } = require('./lib/crm');
-const { compute, drill, PCT_COMPLETE, STATUS } = require('./lib/kpi');
+const { compute, drill, schedule, PCT_COMPLETE, STATUS } = require('./lib/kpi');
 
 const {
   PORT = 3000,
@@ -161,6 +161,46 @@ app.get('/api/trend', auth, async (req, res, next) => {
         repeat_value: clients.filter(c => c.repeat).reduce((a, c) => a + c.value, 0), new_value: clients.filter(c => !c.repeat).reduce((a, c) => a + c.value, 0),
         repeat_count: clients.filter(c => c.repeat).length },
     });
+  } catch (e) { next(e); }
+});
+
+// Expected invoicing: what signed deals and quoted deals (steps 6-7) will invoice, month by month,
+// using each deal's billing terms (deposit + monthly instalments). Shows this year and next.
+app.get('/api/expected', auth, async (req, res, next) => {
+  try {
+    const data = await loadAll();
+    const own = owners(req, req.query.scope || 'me');
+    const month = validMonth(req.query.month);
+    const year = Number(month.slice(0, 4));
+    const thisMonth = new Date().toISOString().slice(0, 7);
+    const mine = data.opps.filter(o => !own || own.includes(o.owner_crm_user_id));
+    const signed = mine.filter(o => o.status === 'won');
+    const quoted = mine.filter(o => o.status === 'open' && o.stage_order >= 6);
+    const repName = Object.fromEntries(data.reps.map(r => [r.crm_user_id, r.name]));
+    const byMonth = {};
+    const add = (list, key) => list.forEach(o => schedule(o, thisMonth).forEach(x => {
+      (byMonth[x.month] ||= { signed: 0, quoted: 0 }); byMonth[x.month][key] += x.amount;
+    }));
+    add(signed, 'signed'); add(quoted, 'quoted');
+    const tg = data.targets.filter(t => !own || own.includes(t.crm_user_id));
+    const amt = i => i.is_credit_note ? -Math.abs(Number(i.amount_excl_vat)) : Number(i.amount_excl_vat);
+    const months = Array.from({ length: 12 }, (_, k) => `${year}-${String(k + 1).padStart(2, '0')}`).map(m => ({
+      month: m, signed: byMonth[m]?.signed || 0, quoted: byMonth[m]?.quoted || 0,
+      budget: tg.filter(t => String(t.month).startsWith(m)).reduce((a, t) => a + Number(t.budget_zar), 0),
+      invoiced: m <= thisMonth ? data.invoices.filter(i => (!own || own.includes(i.crm_user_id)) && String(i.invoice_date).startsWith(m)).reduce((a, i) => a + amt(i), 0) : null,
+    }));
+    const yearTotal = (y, key) => Object.entries(byMonth).filter(([m]) => m.startsWith(String(y))).reduce((a, [, v]) => a + v[key], 0);
+    const agreements = [...signed, ...quoted].filter(o => (Number(o.instalments) || 1) > 1 && Number(o.deposit_pct ?? 100) < 100).map(o => {
+      const sch = schedule(o, thisMonth);
+      return { id: o.id, name: o.name, rep: repName[o.owner_crm_user_id] || '', status: o.status === 'won' ? 'Signed' : 'Quoted', value: Number(o.value_zar),
+        start: sch[0]?.month, end: sch[sch.length - 1]?.month, deposit_pct: Number(o.deposit_pct), instalments: Number(o.instalments),
+        monthly: sch[1]?.amount || 0, first: sch[0]?.amount || 0,
+        this_year: sch.filter(x => x.month.startsWith(String(year))).reduce((a, x) => a + x.amount, 0),
+        later: sch.filter(x => x.month > `${year}-12`).reduce((a, x) => a + x.amount, 0) };
+    }).sort((a, b) => b.value - a.value);
+    res.json({ year, months, agreements,
+      totals: { signed: yearTotal(year, 'signed'), quoted: yearTotal(year, 'quoted'), budget: months.reduce((a, m) => a + m.budget, 0),
+        next_signed: yearTotal(year + 1, 'signed'), next_quoted: yearTotal(year + 1, 'quoted') } });
   } catch (e) { next(e); }
 });
 

@@ -71,4 +71,18 @@ assert.deepStrictEqual(drill(data, { month: '2027-01', metric: 'forecast', today
 assert.deepStrictEqual(drill(data, { month: '2027-01', metric: 'stale', today }).map(o => o.id), ['o2']);
 assert.deepStrictEqual(drill(data, { month: '2027-01', metric: 'stage:1', today }).map(o => o.id), ['o5']);
 
+// Billing schedules
+const { schedule } = require('../lib/kpi');
+const knd = schedule({ value_zar: 1000000, billing_start: '2027-02-01', deposit_pct: 30, instalments: 12, status: 'open' });
+assert.strictEqual(knd.length, 12);
+assert.strictEqual(knd[0].month, '2027-02');
+assert.ok(Math.abs(knd[0].amount - (300000 + 700000 / 12)) < 0.01);
+assert.strictEqual(knd[11].month, '2028-01');
+assert.ok(Math.abs(knd.reduce((a, x) => a + x.amount, 0) - 1000000) < 0.01);
+assert.ok(Math.abs(knd.filter(x => x.month.startsWith('2027')).reduce((a, x) => a + x.amount, 0) - 941666.67) < 0.01);
+assert.deepStrictEqual(schedule({ value_zar: 50000, close_date: '2027-03-15', status: 'open' }), [{ month: '2027-03', amount: 50000 }]);
+// A quoted agreement only counts its in-quarter billing towards coverage
+const cov = compute({ ...data, opps: [{ id: 'x', owner_crm_user_id: A, status: 'open', stage_order: 6, value_zar: 1000000, billing_start: '2027-02-01', deposit_pct: 30, instalments: 12 }], history: [] }, { owners: [A], month: '2027-01', today });
+assert.ok(Math.abs(cov.measures.coverage.forecast_quarter_zar - (300000 + 2 * 700000 / 12)) < 0.01);
+
 console.log('All KPI tests passed');

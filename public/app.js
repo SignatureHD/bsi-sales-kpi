@@ -71,12 +71,14 @@ async function refresh() {
   $('view-settings').hidden = state.view !== 'settings';
   try {
     if (state.view === 'settings') return await renderSettings();
-    const [k, t] = await Promise.all([
+    const [k, t, x] = await Promise.all([
       api(`/api/kpis?scope=${encodeURIComponent(scope())}&month=${state.month}`),
       api(`/api/trend?scope=${encodeURIComponent(scope())}&month=${state.month}`),
+      api(`/api/expected?scope=${encodeURIComponent(scope())}&month=${state.month}`),
     ]);
     renderKpis(k);
     renderTrend(t);
+    renderExpected(x);
   } catch (e) { showError(e.message); }
 }
 
@@ -102,7 +104,7 @@ function renderKpis(k) {
 
   $('measures').innerHTML = [
     card({ title: 'Pipeline coverage', big: m.coverage.value == null ? '–' : num(m.coverage.value, 1) + '×', good: m.coverage.value == null ? null : m.coverage.value >= 3,
-      target: 'Target 3× the budget still to reach this quarter', sub: `${rand(m.coverage.forecast_value_zar)} quoted (steps 6–7) vs ${rand(m.coverage.remaining_budget_quarter_zar)} still to reach`, metric: 'forecast' }),
+      target: 'Target 3× the budget still to reach this quarter', sub: `${rand(m.coverage.forecast_quarter_zar)} of quotes (steps 6–7) invoicing this quarter vs ${rand(m.coverage.remaining_budget_quarter_zar)} still to reach`, metric: 'forecast' }),
     card({ title: 'Decision-maker meetings', big: num(m.meetings.value), good: m.meetings.target ? m.meetings.value >= m.meetings.target : null,
       target: m.meetings.target ? `Need ${num(Math.ceil(m.meetings.target))} this month` : 'No budget set for this month', sub: 'Deals reaching step 3, Qualification', metric: 'meetings' }),
     card({ title: 'Quotes issued', big: num(m.quotes.value), good: m.quotes.target ? m.quotes.value >= m.quotes.target : null,
@@ -211,6 +213,43 @@ function renderTrend(t) {
         ? `<div class="text-xl font-bold num">${rand(c.new_value)} <span class="text-sm font-normal text-slate-500">new</span></div><div class="text-sm num">${rand(c.repeat_value)} <span class="text-slate-500">repeat (${c.repeat_count} clients also bought last year)</span></div>`
         : `<div class="text-sm text-slate-600 mt-1">Shows once ${t.year - 1} invoices are loaded (Settings → Data). From January, 2026 counts as last year.</div>`}
     </div>`;
+}
+
+// ---------- expected invoicing
+let expChart = null;
+function renderExpected(x) {
+  $('exp-year').textContent = String(x.year);
+  const t = x.totals;
+  $('exp-stats').innerHTML = [
+    stat(`Signed, to invoice in ${x.year}`, rand(t.signed), t.budget ? `${pct(t.signed / t.budget)} of the ${rand(t.budget)} budget` : 'No budget entered', t.budget ? t.signed >= t.budget : null),
+    stat(`Quoted, would invoice in ${x.year}`, rand(t.quoted), 'Steps 6–7, not yet signed'),
+    stat(`Gap to ${x.year} budget`, rand(Math.max(0, t.budget - t.signed)), t.budget ? `Quotes cover ${t.budget > t.signed ? pct(t.quoted / (t.budget - t.signed)) : '–'} of the gap` : ''),
+    stat(`Carries into ${x.year + 1}+`, rand(t.next_signed + t.next_quoted), `Signed ${rand(t.next_signed)} · quoted ${rand(t.next_quoted)}`),
+  ].join('');
+  const labels = x.months.map(m => new Date(`${m.month}-01T00:00:00Z`).toLocaleString('en-ZA', { month: 'short', timeZone: 'UTC' }));
+  if (expChart) expChart.destroy();
+  expChart = new Chart($('exp-chart'), {
+    data: { labels, datasets: [
+      { type: 'bar', label: 'Signed', stack: 'e', data: x.months.map(m => m.signed), backgroundColor: '#83488E', borderRadius: 4, order: 2 },
+      { type: 'bar', label: 'Quoted (not signed)', stack: 'e', data: x.months.map(m => m.quoted), backgroundColor: '#F2C48D', borderRadius: 4, order: 2 },
+      { type: 'line', label: 'Budget', stack: 'b', data: x.months.map(m => m.budget || null), borderColor: '#5E2F67', borderWidth: 2, pointRadius: 2, stepped: 'middle', order: 1 },
+      { type: 'line', label: 'Invoiced (actual)', stack: 'i', data: x.months.map(m => m.invoiced), borderColor: '#92B5B5', borderWidth: 2, pointRadius: 3, order: 1 },
+    ] },
+    options: {
+      maintainAspectRatio: false, interaction: { mode: 'index', intersect: false },
+      plugins: { legend: { position: 'bottom', labels: { boxWidth: 12 } }, tooltip: { callbacks: { label: c => `${c.dataset.label}: ${rand(c.parsed.y)}` } } },
+      scales: { y: { stacked: true, ticks: { callback: v => 'R' + (v >= 1e6 ? (v / 1e6).toFixed(1) + 'm' : Math.round(v / 1e3) + 'k') }, grid: { color: '#EEF1F7' } }, x: { stacked: true, grid: { display: false } } },
+    },
+  });
+  const short = m => m ? new Date(`${m}-01T00:00:00Z`).toLocaleString('en-ZA', { month: 'short', year: 'numeric', timeZone: 'UTC' }) : '';
+  $('exp-agreements-wrap').hidden = !x.agreements.length;
+  $('exp-agreements').innerHTML = x.agreements.map(a => `
+    <tr class="border-b last:border-0"><td class="py-1.5 pr-3">${esc(a.name)}</td><td class="pr-3">${esc(a.rep)}</td>
+      <td class="pr-3">${a.status === 'Signed' ? '<span class="text-green-700">Signed</span>' : '<span class="text-orange-600">Quoted</span>'}</td>
+      <td class="pr-3 text-right">${rand(a.value)}</td><td class="pr-3 text-right">${a.deposit_pct}%</td>
+      <td class="pr-3 text-right">${rand(a.first)}</td><td class="pr-3 text-right">${rand(a.monthly)}</td>
+      <td class="pr-3 whitespace-nowrap">${short(a.start)} – ${short(a.end)}</td>
+      <td class="pr-3 text-right">${rand(a.this_year)}</td><td class="pr-3 text-right">${rand(a.later)}</td></tr>`).join('');
 }
 
 // ---------- drill-down
