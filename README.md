@@ -45,3 +45,12 @@ One deal per agreement in BSI Sales FY27, valued at the full contract (excl VAT)
 | Instalments | 12 | 1 (once-off) |
 
 Schedule: start month = deposit + first instalment; then one instalment a month for the rest. Win rate, average deal and Signed count the full value once. Pipeline coverage and Expected invoicing use the monthly schedule.
+
+## Finding new clients and meetings
+
+CRM key scopes needed (read): contacts, locations/tags, calendars, calendars/events, conversations, conversations/message. Plus opportunities write (already set).
+
+- Tags on the contact: `Prospect`, `Lead` (creates the deal at step 1), `Prequalified` (moves it to step 2), `Not a fit`, `Client`. Tags already on contacts when this starts are recorded but not dated or turned into deals.
+- Attempts: a contact note starting with `Call` (Linkus calls), plus emails, WhatsApps, SMS and calls sent from the CRM.
+- Meetings: CRM calendars named `New meeting` and `Client meeting`. A booking counts as held once its time has passed, unless cancelled or no-show.
+- Needs worked back from the target with Nonstop Sales Boom p54 ratios (70% new, 38%, 39%, 29%), editable under Settings > Ratio overrides or in the plan.

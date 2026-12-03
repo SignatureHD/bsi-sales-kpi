@@ -494,7 +494,7 @@ $('plan-year').onchange = () => renderPlan();
 $('plan-print').onclick = () => window.print();
 
 // ---------- monthly review
-const KPI_ROWS = [['invoiced', 'Invoiced (R)', true], ['signed', 'New business signed (R)', true], ['meetings', 'Decision-maker meetings'], ['proposals', 'Proposals sent (R100k+)'], ['small_quotes', 'Small quotes sent'], ['added', 'Deals added to pipeline']];
+const KPI_ROWS = [['invoiced', 'Invoiced (R)', true], ['signed', 'New business signed (R)', true], ['attempts', 'Calls and emails'], ['leads', 'New leads'], ['prequalified', 'Prequalified'], ['meetings', 'New-client meetings'], ['client_meetings', 'Client meetings'], ['proposals', 'Proposals sent (R100k+)'], ['small_quotes', 'Small quotes sent'], ['added', 'Deals added to pipeline']];
 const REASONS = ['Not enough new prospects', 'Meetings not turning into quotes', 'Quotes not closing', 'Client delays or budget timing', 'Time on delivery or admin', 'Leave or public holidays', 'CRM not updated', 'Other'];
 let rv = null;
 async function renderReview() {

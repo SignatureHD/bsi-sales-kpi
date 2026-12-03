@@ -555,7 +555,11 @@ app.get('/api/review', auth, async (req, res, next) => {
       per[mk] = {
         invoiced: [c.measures.invoiced.value, c.measures.invoiced.target],
         signed: [c.activity.won_value_zar, null],
+        attempts: [c.finding.attempts, c.finding.need.attempts],
+        leads: [c.finding.leads, c.finding.need.leads],
+        prequalified: [c.finding.prequalified, c.finding.need.prequalified],
         meetings: [c.measures.meetings.value, c.measures.meetings.target],
+        client_meetings: [c.measures.meetings.client, null],
         proposals: [c.measures.proposals.value, c.measures.proposals.target],
         small_quotes: [c.measures.small_quotes.value, c.measures.small_quotes.target],
         added: [c.activity.new_opportunities, null],
@@ -563,7 +567,7 @@ app.get('/api/review', auth, async (req, res, next) => {
       if (mk === m) per.current = c;
     }
     const keys = Object.keys(per).filter(k => k !== 'current');
-    const agg = list => Object.fromEntries(['invoiced', 'signed', 'meetings', 'proposals', 'small_quotes', 'added'].map(kpi =>
+    const agg = list => Object.fromEntries(['invoiced', 'signed', 'attempts', 'leads', 'prequalified', 'meetings', 'client_meetings', 'proposals', 'small_quotes', 'added'].map(kpi =>
       [kpi, list.reduce((a, mk) => [a[0] + per[mk][kpi][0], per[mk][kpi][1] == null ? null : (a[1] || 0) + per[mk][kpi][1]], [0, null])]));
     const c = per.current;
     const { review, items } = await loadReview(rep, m);
