@@ -119,8 +119,28 @@ function renderMonthStrip(k) {
     ${v.office_sales > 1 ? `<div class="text-xs text-slate-500 mt-3">Plus ${rand(v.office_sales)} office sales (no budget).</div>` : ''}`;
 }
 
+function renderPipelineStrip(k) {
+  const v = k.pipeline_view;
+  const cov = v.coverage == null ? '–' : num(v.coverage, 1) + '×';
+  const covTone = v.coverage == null ? '' : v.coverage >= v.coverage_target ? 'text-green-700' : 'text-orange-600';
+  const item = (label, value, sub, metric, title, tone = '') => `<div ${metric ? `data-metric="${metric}" data-title="${esc(title || label)}" role="button" tabindex="0" class="cursor-pointer rounded-lg p-2 -m-2 hover:bg-slate-50"` : ''}>
+    <div class="text-xs text-slate-500">${label}</div><div class="text-xl font-bold num ${tone}">${value}</div><div class="text-xs text-slate-500 num">${sub || ''}</div></div>`;
+  $('pipeline-strip').innerHTML = `
+    <div class="flex items-baseline justify-between mb-3"><h3 class="font-semibold">Pipeline today</h3>
+      <span class="text-xs text-slate-500">Value counts only from a real quote (steps 6–7). Earlier steps are counted, not valued.</span></div>
+    <div class="grid gap-4 grid-cols-2 md:grid-cols-6 text-sm">
+      ${item('Unqualified (steps 1–2)', `${v.unqualified} deals`, 'Discovery and prequalification', 'band:unqualified', 'Unqualified deals (steps 1–2)')}
+      ${item('Pipeline (steps 3–5)', `${v.pipeline} deals`, 'Qualified, no quote yet', 'band:pipeline', 'Pipeline deals (steps 3–5)')}
+      ${item('Forecast: real quotes (steps 6–7)', rand(v.forecast_value), `${v.forecast_count} quotes · weighted ${rand(v.weighted_value)}`, 'forecast', 'Quoted deals (steps 6–7)', 'text-plum')}
+      ${item('Quotes invoicing this month', rand(v.invoicing_this_month), 'If they sign, using billing terms')}
+      ${item(`Quotes invoicing in ${v.year}`, rand(v.invoicing_this_year), 'From this month to December')}
+      ${item(`Coverage ${v.quarter}`, cov, `Target ${v.coverage_target}×`, null, null, covTone)}
+    </div>`;
+}
+
 function renderKpis(k) {
   renderMonthStrip(k);
+  renderPipelineStrip(k);
   const m = k.measures;
   const label = state.view === 'team' ? (state.rep ? (me.reps.find(r => r.id === state.rep)?.name || 'Rep') : 'Team') : 'My figures';
   $('scope-title').textContent = label;
@@ -147,7 +167,7 @@ function renderKpis(k) {
   ].join('');
 
   $('activity').innerHTML = [
-    card({ title: 'New opportunities', big: num(k.activity.new_opportunities), sub: 'Added to the pipeline this month', metric: 'new' }),
+    card({ title: 'Added to pipeline this month', big: num(k.activity.new_opportunities), sub: 'New deals entered (old signed deals loaded now are left out)', metric: 'new' }),
     card({ title: 'Signed deals needed', big: num(Math.ceil(k.activity.deals_needed || 0)), sub: 'Monthly budget ÷ average deal size' }),
     card({ title: 'No next step or overdue', big: num(k.warnings.stale), good: k.warnings.stale === 0, sub: 'Open deals to update today', metric: 'stale' }),
     card({ title: 'Discovery over 30 days', big: num(k.warnings.discovery_over_30_days), good: k.warnings.discovery_over_30_days === 0, sub: 'Book the meeting or close as Lost', metric: 'discovery_old' }),
