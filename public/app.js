@@ -182,9 +182,9 @@ function renderTrend(t) {
   const datasets = [
     { type: 'bar', label: 'Invoiced by reps', stack: 'inv', data: t.months.map(m => m.budgeted), backgroundColor: t.months.map(m => m.budget && m.budgeted != null && m.budgeted < m.budget ? '#C9A6CF' : '#83488E'), borderRadius: 4, order: 2 },
     ...(t.ytd.invoiced - t.ytd.budgeted > 1 ? [{ type: 'bar', label: 'Office sales (no budget)', stack: 'inv', data: t.months.map(m => m.invoiced == null ? null : m.invoiced - m.budgeted), backgroundColor: '#C8DADA', borderRadius: 4, order: 2 }] : []),
-    { type: 'line', label: 'Budget', data: t.months.map(m => m.budget || null), borderColor: '#5E2F67', backgroundColor: '#5E2F67', borderWidth: 2, pointRadius: 2, stepped: 'middle', order: 1 },
+    { type: 'line', label: 'Budget', stack: 'b', data: t.months.map(m => m.budget || null), borderColor: '#5E2F67', backgroundColor: '#5E2F67', borderWidth: 2, pointRadius: 2, stepped: 'middle', order: 1 },
   ];
-  if (t.hasLastYear) datasets.push({ type: 'line', label: 'Last year', data: t.months.map(m => m.last_year), borderColor: '#92B5B5', borderDash: [5, 4], borderWidth: 2, pointRadius: 0, tension: 0.3, order: 1 });
+  if (t.hasLastYear) datasets.push({ type: 'line', label: 'Last year', stack: 'ly', data: t.months.map(m => m.last_year), borderColor: '#92B5B5', borderDash: [5, 4], borderWidth: 2, pointRadius: 0, tension: 0.3, order: 1 });
   if (trendChart) trendChart.destroy();
   trendChart = new Chart($('trend-chart'), {
     data: { labels, datasets },
