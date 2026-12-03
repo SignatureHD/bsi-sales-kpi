@@ -27,12 +27,21 @@ const invoices = [
   { crm_user_id: A, invoice_date: '2027-01-20', amount_excl_vat: 50000, is_credit_note: false },
   { crm_user_id: A, invoice_date: '2027-01-21', amount_excl_vat: 10000, is_credit_note: true },
 ];
-const data = { opps, history, targets, invoices, overrides: [] };
+const events = [
+  { id: 'e1', kind: 'new', owner_crm_user_id: A, start_at: '2027-01-06T09:00:00Z', status: 'confirmed' },
+  { id: 'e2', kind: 'new', owner_crm_user_id: B, start_at: '2027-01-09T09:00:00Z', status: 'showed' },
+  { id: 'e3', kind: 'new', owner_crm_user_id: B, start_at: '2027-01-10T09:00:00Z', status: 'cancelled' },
+  { id: 'e4', kind: 'client', owner_crm_user_id: A, start_at: '2027-01-12T09:00:00Z', status: 'confirmed' },
+  { id: 'e5', kind: 'new', owner_crm_user_id: A, start_at: '2027-01-28T09:00:00Z', status: 'confirmed' },
+];
+const data = { opps, history, targets, invoices, overrides: [], events };
 const today = new Date('2027-01-22T08:00:00Z');
 
 // Team view
 const t = compute(data, { month: '2027-01', today });
-assert.strictEqual(t.measures.meetings.value, 2, 'meetings in Jan: o1, o6');
+assert.strictEqual(t.measures.meetings.value, 2, 'new meetings held in Jan: e1, e2 (e3 cancelled, e5 still ahead)');
+assert.strictEqual(t.measures.meetings.client, 1);
+assert.strictEqual(t.measures.meetings.booked_ahead, 1);
 assert.strictEqual(t.measures.quotes.value, 1, 'quotes in Jan: o1');
 assert.strictEqual(t.measures.invoiced.value, 40000, 'invoice less credit note');
 assert.strictEqual(t.measures.invoiced.target, 422000);
@@ -65,8 +74,8 @@ assert.strictEqual(e.avg_deal_zar.value, DEFAULT_RATIOS.avg_deal_zar);
 assert.strictEqual(e.avg_deal_zar.source, 'default');
 
 // Drill-down matches the numbers and respects the rep filter
-assert.deepStrictEqual(drill(data, { month: '2027-01', metric: 'meetings', today }).map(o => o.id).sort(), ['o1', 'o6']);
-assert.deepStrictEqual(drill(data, { owners: [B], month: '2027-01', metric: 'meetings', today }).map(o => o.id), ['o6']);
+const { drillPeople } = require('../lib/kpi');
+assert.strictEqual(drillPeople(data, { owners: [B], month: '2027-01', metric: 'meetings', today }).length, 1);
 assert.deepStrictEqual(drill(data, { month: '2027-01', metric: 'forecast', today }).map(o => o.id), ['o1', 'o2']);
 assert.deepStrictEqual(drill(data, { month: '2027-01', metric: 'stale', today }).map(o => o.id), ['o2']);
 assert.deepStrictEqual(drill(data, { month: '2027-01', metric: 'stage:1', today }).map(o => o.id), ['o5']);
@@ -92,5 +101,29 @@ const nd = needsFor(412500, { large_share: rv(0.8), avg_deal_zar: rv(364000), wi
 assert.ok(Math.abs(nd.proposals - (412500 * 0.8 / 364000 / 0.5)) < 1e-9);       // about 1.8 proposals
 assert.ok(Math.abs(nd.small_quotes - (412500 * 0.2 / 8300 / 0.26)) < 1e-9);    // about 38 small quotes
 assert.ok(Math.abs(nd.meetings - nd.proposals * 2) < 1e-9);
+
+// Old wins entered late, and deals loaded by a job list, are not this month's quotes
+const late = { ...data, opps: [...opps, { id: 'k', owner_crm_user_id: A, status: 'won', stage_order: 8, value_zar: 600000, close_date: '2026-02-24', created_at: '2027-01-03' },
+  { id: 'j', owner_crm_user_id: A, status: 'open', stage_order: 6, value_zar: 20000, created_at: '2027-01-03' }],
+  history: [...history, h('k', A, 6, '2027-01-03'), h('j', A, 6, '2027-01-03')], jobs: [{ opportunity_id: 'j' }] };
+const lt = compute(late, { month: '2027-01', today });
+assert.strictEqual(lt.measures.quotes.value, 1, 'still only o1');
+assert.strictEqual(lt.activity.new_opportunities, 2, 'k and j not new');
+
+// New-client funnel (p54): 1 new proposal sale needs 3.4 prequalified, 8.8 leads, 23 prospects
+const f = needsFor(364000, { large_share: rv(1), avg_deal_zar: rv(364000), win_rate: rv(0.5), small_avg_deal_zar: rv(8300), small_win_rate: rv(0.26), meetings_per_quote: rv(2),
+  new_share: rv(1), contact_to_lead: rv(0.38), lead_to_prequal: rv(0.39), prequal_to_sale: rv(0.29) });
+assert.ok(Math.abs(f.prospects - 1 / 0.29 / 0.39 / 0.38) < 1e-9);
+assert.strictEqual(f.attempts_per_day, 12);
+const fd = { ...data, prospects: [
+  { contact_id: 'c1', owner_crm_user_id: A, name: 'X', prospect_at: '2027-01-05', lead_at: '2027-01-07', last_touch_at: '2027-01-20' },
+  { contact_id: 'c2', owner_crm_user_id: A, name: 'Y', prospect_at: '2026-12-01', last_touch_at: '2026-12-02' },
+  { contact_id: 'c3', owner_crm_user_id: B, name: 'Z', prospect_at: '2026-12-01', not_fit_at: '2026-12-05' },
+], touches: [{ id: 'n1', contact_id: 'c1', owner_crm_user_id: A, kind: 'call_note', at: '2027-01-20' }] };
+const fc = compute(fd, { month: '2027-01', today });
+assert.strictEqual(fc.finding.prospects, 1);
+assert.strictEqual(fc.finding.leads, 1);
+assert.strictEqual(fc.finding.attempts, 1);
+assert.strictEqual(fc.finding.gone_cold, 1, 'c2: no touch for 14+ days; c3 not a fit');
 
 console.log('All KPI tests passed');

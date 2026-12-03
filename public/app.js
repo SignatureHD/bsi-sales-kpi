@@ -156,7 +156,10 @@ function renderPipelineBlock(k) {
       <div><div class="text-xs text-slate-500">Quotes you should have</div><div class="font-semibold">${rand(v.want)}</div></div>
       <div><div class="text-xs text-slate-500">Quotes you have</div><div class="font-semibold">${rand(v.have)}</div></div>
     </div>`}
-    <div class="text-xs text-slate-500 mt-3">Quotes on the table: ${rand(k.pipeline_view.forecast_value)} (${k.pipeline_view.forecast_count}) · ${hint}</div>`;
+    <div class="text-xs text-slate-500 mt-3">Quotes on the table: ${rand(k.pipeline_view.forecast_value)} (${k.pipeline_view.forecast_count}) · ${hint}</div>
+    ${(() => { const n = k.pipeline_view.next_quarter; if (!n || !n.budget) return '';
+      const c = n.coverage == null ? 'text-green-700' : n.coverage >= 3 ? 'text-green-700' : n.coverage >= 2 ? 'text-orange-600' : 'text-red-700';
+      return `<div class="text-sm mt-2 pt-2 border-t border-slate-200/70">Next quarter (${esc(n.label)}): <b class="num ${c}">${rand(n.quotes)}</b> in quotes against <b class="num">${rand(n.wanted)}</b> wanted${n.signed ? ` <span class="text-xs text-slate-500">(${rand(n.signed)} already signed)</span>` : ''}</div>`; })()}`;
   el.onclick = () => openDetail('gap');
   el.onkeydown = e => { if (e.key === 'Enter') openDetail('gap'); };
 }
@@ -168,18 +171,36 @@ function renderActivityBlock(k) {
     return `<div ${metric && !week ? `data-metric="${metric}" data-title="${esc(title || label)}" role="button" tabindex="0"` : ''} class="flex items-center justify-between py-2 border-b last:border-0 ${metric && !week ? 'cursor-pointer hover:bg-slate-50' : ''} -mx-2 px-2 rounded">
       <span>${label}${last != null ? ` <span class="text-xs text-slate-400">last week ${num(last)}</span>` : ''}</span><span class="font-bold num ${ok ? 'text-green-700' : 'text-orange-600'}">${num(value)} <span class="font-normal text-slate-500">of ${num(t)} needed</span></span></div>`;
   };
+  const f = k.finding;
+  const plain = (label, value, metric, title, last) => `<div ${metric && !week ? `data-metric="${metric}" data-title="${esc(title || label)}" role="button" tabindex="0"` : ''} class="flex items-center justify-between py-2 border-b -mx-2 px-2 rounded ${metric && !week ? 'cursor-pointer hover:bg-slate-50' : ''}">
+      <span>${label}${last != null ? ` <span class="text-xs text-slate-400">last week ${num(last)}</span>` : ''}</span><span class="font-bold num">${num(value)}</span></div>`;
   const stale = k.warnings.stale;
   const tab = (mode, label) => `<button data-act="${mode}" class="px-2.5 py-1 rounded-md text-xs ${state.actMode === mode ? 'bg-white shadow text-plum font-semibold' : 'text-slate-600'}">${label}</button>`;
   const from = new Date(w.start).toLocaleDateString('en-ZA', { day: 'numeric', month: 'short' });
   $('activity-block').innerHTML = `
     <div class="flex items-center justify-between mb-2"><div class="text-sm text-slate-600">Doing the work: ${week ? `week from ${from}` : 'this month'}</div>
       <div class="flex gap-1 bg-slate-100 rounded-lg p-0.5">${tab('week', 'This week')}${tab('month', 'This month')}</div></div>
-    ${week ? row('Decision-maker meetings', w.this.meetings, w.need.meetings, null, null, w.last.meetings)
+    <div class="text-xs font-semibold uppercase tracking-wide text-slate-400 mt-1">Finding new clients</div>
+    ${week ? row('Calls and emails (attempts)', w.this.attempts, w.need.attempts, null, null, w.last.attempts)
+           + row('New prospects', w.this.prospects, w.need.prospects, null, null, w.last.prospects)
+           + row('New leads', w.this.leads, w.need.leads, null, null, w.last.leads)
+           + row('Prequalified', w.this.prequalified, w.need.prequalified, null, null, w.last.prequalified)
+      : row('Calls and emails (attempts)', f.attempts, f.need.attempts, 'attempts', 'Calls and emails this month')
+      + row('New prospects', f.prospects, f.need.prospects, 'prospects', 'New prospects this month')
+      + row('New leads', f.leads, f.need.leads, 'leads', 'New leads this month')
+      + row('Prequalified', f.prequalified, f.need.prequalified, 'prequalified', 'Prequalified this month')}
+    <div class="text-xs font-semibold uppercase tracking-wide text-slate-400 mt-3">Meetings and quotes</div>
+    ${week ? row('New-client meetings', w.this.meetings, w.need.meetings, null, null, w.last.meetings)
+           + plain('Client meetings', w.this.client_meetings, null, null, w.last.client_meetings)
            + row('Proposals sent (R100k+)', w.this.proposals, w.need.proposals, null, null, w.last.proposals)
            + row('Small quotes sent', w.this.small_quotes, w.need.small_quotes, null, null, w.last.small_quotes)
-      : row('Decision-maker meetings', m.meetings.value, m.meetings.target, 'meetings')
+      : row('New-client meetings', m.meetings.value, m.meetings.target, 'meetings', 'New-client meetings this month')
+      + plain('Client meetings', m.meetings.client, 'client_meetings', 'Client meetings this month')
       + row('Proposals sent (R100k+)', m.proposals.value, m.proposals.target, 'quotes', 'Quotes sent this month')
       + row('Small quotes sent', m.small_quotes.value, m.small_quotes.target, 'quotes', 'Quotes sent this month')}
+    ${!m.meetings.calendar_ready ? '<div class="text-xs text-orange-600 mt-1">Meetings count once the "New meeting" and "Client meeting" calendars exist in the CRM.</div>' : ''}
+    <div data-metric="cold" data-title="Gone cold: no call, email or note in 14 days" role="button" tabindex="0" class="flex items-center justify-between py-2 border-b cursor-pointer hover:bg-slate-50 -mx-2 px-2 rounded">
+      <span>Gone cold (no touch in 14 days)</span><span class="font-bold num ${f.gone_cold ? 'text-orange-600' : 'text-green-700'}">${num(f.gone_cold)}</span></div>
     <div data-metric="stale" data-title="Deals with no next step" role="button" tabindex="0" class="flex items-center justify-between py-2 cursor-pointer hover:bg-slate-50 -mx-2 px-2 rounded">
       <span>Deals with no next step</span><span class="font-bold num ${stale ? 'text-red-700' : 'text-green-700'}">${num(stale)}${stale ? ' <span class="font-normal">fix today</span>' : ''}</span></div>`;
   $('activity-block').querySelectorAll('[data-act]').forEach(b => b.onclick = () => { state.actMode = b.dataset.act; renderActivityBlock(k); bindMetrics(); });
@@ -227,8 +248,9 @@ function renderKpis(k) {
   $('measures').innerHTML = [
     card({ title: 'Pipeline coverage', big: m.coverage.value == null ? '–' : num(m.coverage.value, 1) + '×', good: m.coverage.value == null ? null : m.coverage.value >= 3,
       target: 'Target 3× the budget still to reach this quarter', sub: `${rand(m.coverage.forecast_quarter_zar)} of quotes (steps 6–7) invoicing this quarter vs ${rand(m.coverage.remaining_budget_quarter_zar)} still to reach`, metric: 'forecast' }),
-    card({ title: 'Decision-maker meetings', big: num(m.meetings.value), good: m.meetings.target ? m.meetings.value >= m.meetings.target : null,
-      target: m.meetings.target ? `Need ${num(Math.ceil(m.meetings.target))} this month` : 'No budget set for this month', sub: 'Deals reaching step 3, Qualification', metric: 'meetings' }),
+    card({ title: 'New-client meetings', big: num(m.meetings.value), good: m.meetings.target ? m.meetings.value >= m.meetings.target : null,
+      target: m.meetings.target ? `Need ${num(Math.ceil(m.meetings.target))} this month` : 'No budget set for this month',
+      sub: `Held, from the "New meeting" calendar · plus ${num(m.meetings.client)} client meetings${m.meetings.booked_ahead ? ` · ${num(m.meetings.booked_ahead)} booked ahead` : ''}`, metric: 'meetings' }),
     card({ title: 'Quotes issued', big: num(m.quotes.value), good: m.quotes.target ? m.quotes.value >= m.quotes.target : null,
       target: m.quotes.target ? `Need ${num(Math.ceil(m.quotes.target))} this month` : 'No budget set for this month', sub: `${rand(m.quotes.value_zar)} quoted · deals reaching step 6`, metric: 'quotes' }),
     card({ title: 'Meetings that become quotes', big: pct(m.meeting_to_quote.value), good: m.meeting_to_quote.value == null ? null : m.meeting_to_quote.value >= 0.5,
@@ -377,7 +399,9 @@ function needsFor(budget, r) {
   const share = Math.min(1, Math.max(0, r.large_share));
   const dealsL = budget * share / r.avg_deal_zar, dealsS = budget * (1 - share) / r.small_avg_deal_zar;
   const proposals = dealsL / r.win_rate, small = dealsS / r.small_win_rate;
-  return { proposals, small, meetings: proposals * r.meetings_per_quote, deals: dealsL + dealsS };
+  const newSales = dealsL * (r.new_share ?? 0.7);
+  const prequal = newSales / (r.prequal_to_sale ?? 0.29), leads = prequal / (r.lead_to_prequal ?? 0.39), prospects = leads / (r.contact_to_lead ?? 0.38);
+  return { proposals, small, meetings: proposals * r.meetings_per_quote, deals: dealsL + dealsS, prospects, leads };
 }
 let plan = null;
 async function renderPlan() {
@@ -397,7 +421,7 @@ function drawPlan() {
   const inp = (attrs, value, editable, w = 'w-28') => editable
     ? `<input ${attrs} value="${esc(value)}" class="${w} border border-slate-300 rounded px-2 py-1 text-right" />`
     : `<span>${esc(value)}</span>`;
-  $('plan-head').innerHTML = `<tr class="text-left text-slate-500 border-b"><th class="py-2 pr-3">Month</th><th class="pr-3 text-right">Business needs (R)</th><th class="pr-3 text-right">I commit to (R)</th><th class="pr-3">Note</th><th class="pr-3 text-right">Meetings</th><th class="pr-3 text-right">Proposals</th><th class="pr-3 text-right">Small quotes</th></tr>`;
+  $('plan-head').innerHTML = `<tr class="text-left text-slate-500 border-b"><th class="py-2 pr-3">Month</th><th class="pr-3 text-right">Business needs (R)</th><th class="pr-3 text-right">I commit to (R)</th><th class="pr-3">Note</th><th class="pr-3 text-right">Prospects</th><th class="pr-3 text-right">Leads</th><th class="pr-3 text-right">Meetings</th><th class="pr-3 text-right">Proposals</th><th class="pr-3 text-right">Small quotes</th></tr>`;
   const r = p.ratios;
   const rows = [];
   for (let q = 0; q < 4; q++) {
@@ -407,7 +431,7 @@ function drawPlan() {
         <td class="pr-3 text-right">${inp(`data-k="${k}" data-f="business_zar"`, fmtRand(m.business_zar), canEdit && p.can.business)}</td>
         <td class="pr-3 text-right">${inp(`data-k="${k}" data-f="committed_zar"`, fmtRand(m.committed_zar), canEdit)}</td>
         <td class="pr-3">${canEdit ? `<input data-k="${k}" data-f="note" value="${esc(m.note)}" placeholder="e.g. WSP/ATR season" class="w-full min-w-[12rem] border border-slate-300 rounded px-2 py-1" />` : esc(m.note)}</td>
-        <td class="pr-3 text-right">${Math.ceil(n.meetings)}</td><td class="pr-3 text-right">${Math.ceil(n.proposals)}</td><td class="pr-3 text-right">${Math.ceil(n.small)}</td></tr>`);
+        <td class="pr-3 text-right">${Math.ceil(n.prospects)}</td><td class="pr-3 text-right">${Math.ceil(n.leads)}</td><td class="pr-3 text-right">${Math.ceil(n.meetings)}</td><td class="pr-3 text-right">${Math.ceil(n.proposals)}</td><td class="pr-3 text-right">${Math.ceil(n.small)}</td></tr>`);
     }
     const qm = p.months.slice(q * 3, q * 3 + 3), qb = qm.reduce((a, m) => a + m.business_zar, 0), qc = qm.reduce((a, m) => a + m.committed_zar, 0), qn = needsFor(qc, r);
     rows.push(`<tr class="bg-slate-50 font-semibold border-b"><td class="py-2 pr-3">Q${q + 1}</td><td class="pr-3 text-right">${rand(qb)}</td><td class="pr-3 text-right">${rand(qc)}</td>
@@ -423,7 +447,9 @@ function drawPlan() {
     stat('Activity for the year', `${Math.ceil(tn.meetings)} meetings`, `${Math.ceil(tn.proposals)} proposals · ${Math.ceil(tn.small)} small quotes`),
   ].join('');
   const RF = [['avg_deal_zar', 'Average proposal (R)', 1], ['win_rate', 'Proposals I win (%)', 100], ['meetings_per_quote', 'Meetings per proposal', 1],
-    ['small_avg_deal_zar', 'Average small quote (R)', 1], ['small_win_rate', 'Small quotes I win (%)', 100], ['large_share', 'Share from proposals (%)', 100]];
+    ['small_avg_deal_zar', 'Average small quote (R)', 1], ['small_win_rate', 'Small quotes I win (%)', 100], ['large_share', 'Share from proposals (%)', 100],
+    ['new_share', 'Proposal sales from new clients (%)', 100], ['contact_to_lead', 'Prospects that become leads (%)', 100],
+    ['lead_to_prequal', 'Leads that prequalify (%)', 100], ['prequal_to_sale', 'Prequalified that buy (%)', 100]];
   $('plan-ratios').innerHTML = RF.map(([k, label, mul]) => `<label class="block"><span class="text-xs text-slate-500">${label}</span>
     ${canEdit ? `<input data-r="${k}" data-mul="${mul}" value="${Math.round(r[k] * mul * 100) / 100}" class="block w-full border border-slate-300 rounded px-2 py-1 text-right" />` : `<div class="font-semibold num">${Math.round(r[k] * mul * 100) / 100}</div>`}</label>`).join('');
 
@@ -591,6 +617,20 @@ async function openDrill(metric, title, month = state.month) {
         </tr>`).join('') + (rows.length ? `<tr class="font-semibold"><td class="py-2" colspan="6">Total</td><td class="pr-3 text-right">${rand(rows.reduce((a, r) => a + r.amount, 0))}</td></tr>` : '');
       return;
     }
+    if (rows[0]?.kind === 'person' || ['meetings', 'client_meetings', 'attempts', 'prospects', 'leads', 'prequalified', 'cold'].includes(metric)) {
+      const day = d => d ? new Date(d).toLocaleDateString('en-ZA', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
+      $('drill-head').innerHTML = `<tr><th class="py-2 pr-3">${metric.includes('meetings') ? 'Meeting' : 'Contact'}</th><th class="pr-3">Company</th><th class="pr-3">Rep</th><th class="pr-3">${metric === 'cold' ? 'Last touch' : 'Date'}</th><th class="pr-3">${metric === 'attempts' ? 'Outcome' : metric.includes('meetings') ? 'Status' : 'Where'}</th><th></th></tr>`;
+      $('drill-rows').innerHTML = rows.map(r => `
+        <tr class="border-b last:border-0 align-top">
+          <td class="py-2 pr-3 font-medium">${esc(r.name || '')}</td>
+          <td class="pr-3">${esc(r.company || '')}</td>
+          <td class="pr-3">${esc(r.rep)}</td>
+          <td class="pr-3 whitespace-nowrap">${metric === 'cold' ? (r.last_touch ? day(r.last_touch) : '<span class="text-orange-600">Never</span>') : day(r.when)}</td>
+          <td class="pr-3">${esc(r.detail || '')}</td>
+          <td>${r.url ? `<a href="${esc(r.url)}" target="_blank" rel="noopener" class="text-plum hover:underline whitespace-nowrap">Open in CRM ›</a>` : ''}</td>
+        </tr>`).join('');
+      return;
+    }
     $('drill-head').innerHTML = '<tr><th class="py-2 pr-3">Deal</th><th class="pr-3">Client</th><th class="pr-3">Rep</th><th class="pr-3">Step</th><th class="pr-3 text-right">Value</th><th class="pr-3">Next action</th><th class="pr-3">Due</th><th></th></tr>';
     $('drill-rows').innerHTML = rows.map(r => `
       <tr class="border-b last:border-0 align-top">
@@ -704,15 +744,16 @@ $('target-year').onchange = () => renderSettings();
 async function renderRatios() {
   const t = await api(`/api/targets?year=${targetYear()}`);
   const ov = (rep, ratio) => t.overrides.find(o => o.crm_user_id === rep && o.ratio === ratio)?.value ?? '';
-  const PCT = ['win_rate', 'small_win_rate', 'large_share'];
-  const cols = [['avg_deal_zar', 'w-32'], ['win_rate', 'w-20'], ['meetings_per_quote', 'w-20'], ['small_avg_deal_zar', 'w-28'], ['small_win_rate', 'w-20'], ['large_share', 'w-20']];
+  const PCT = ['win_rate', 'small_win_rate', 'large_share', 'new_share', 'contact_to_lead', 'lead_to_prequal', 'prequal_to_sale'];
+  const cols = [['avg_deal_zar', 'w-32'], ['win_rate', 'w-20'], ['meetings_per_quote', 'w-20'], ['small_avg_deal_zar', 'w-28'], ['small_win_rate', 'w-20'], ['large_share', 'w-20'],
+    ['new_share', 'w-20'], ['contact_to_lead', 'w-20'], ['lead_to_prequal', 'w-20'], ['prequal_to_sale', 'w-20']];
   const shown = (rep, ratio) => { const v = ov(rep, ratio); return v === '' ? '' : PCT.includes(ratio) ? Math.round(v * 100) : Math.round(v * 100) / 100; };
   $('overrides-body').innerHTML = t.reps.map(r => `
     <tr><td class="pr-4 py-1.5 whitespace-nowrap">${esc(r.name)}</td>
       ${cols.map(([ratio, w]) => `<td class="pr-4"><input data-rep="${esc(r.id)}" data-ratio="${ratio}" value="${shown(r.id, ratio)}" class="${w} border border-slate-300 rounded px-2 py-1.5 text-right" /></td>`).join('')}</tr>`).join('');
   $('overrides-body').querySelectorAll('input').forEach(inp => inp.onchange = async () => {
     const raw = inp.value.trim();
-    const value = raw === '' ? null : ['win_rate', 'small_win_rate', 'large_share'].includes(inp.dataset.ratio) ? Number(raw) / 100 : Number(raw.replace(/[^\d.]/g, ''));
+    const value = raw === '' ? null : PCT.includes(inp.dataset.ratio) ? Number(raw) / 100 : Number(raw.replace(/[^\d.]/g, ''));
     try {
       await api('/api/overrides', { method: 'PUT', body: JSON.stringify({ crm_user_id: inp.dataset.rep, ratio: inp.dataset.ratio, value }) });
       inp.classList.add('bg-green-50'); setTimeout(() => inp.classList.remove('bg-green-50'), 900);
@@ -757,6 +798,13 @@ async function renderData() {
   $('data-crm').textContent = d.lastSync?.finished_at
     ? `${d.deals} deals in the BSI Sales FY27 pipeline. Last refreshed ${new Date(d.lastSync.finished_at).toLocaleString('en-ZA')}${d.lastSync.error ? ' (with an error: ' + d.lastSync.error + ')' : ''}. Refreshes every 10 minutes.`
     : 'Not refreshed yet.';
+  const part = (label, x, okText) => !x ? `${label}: not checked yet` : x.ok ? `${label}: ${okText}` : `${label}: cannot read yet (${/scope/i.test(x.error) ? 'scope missing on the CRM key' : x.error})`;
+  const c = d.crm || {};
+  $('data-crm').innerHTML = esc($('data-crm').textContent) + '<br>' + [
+    part('Calendars', c.calendars, (c.calendars_found || []).length ? `${(c.calendars_found || []).join(', ')} (${d.funnel.meetings} bookings)` : 'no "New meeting" or "Client meeting" calendar yet'),
+    part('Tags (Prospect, Lead, Prequalified, Not a fit, Client)', c.tags, `${d.funnel.contacts} contacts`),
+    part('Calls and emails', c.attempts, `${d.funnel.attempts} logged`),
+  ].map(esc).join('<br>');
   $('data-inv').textContent = d.invoices.count
     ? `${d.invoices.count} invoice lines, ${d.invoices.from} to ${d.invoices.to}, total ${rand(d.invoices.total)} excl VAT. Last loaded ${new Date(d.invoices.loaded_at).toLocaleString('en-ZA')} from ${d.invoices.source_file}.`
     : 'No invoices loaded yet.';

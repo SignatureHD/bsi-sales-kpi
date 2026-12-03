@@ -6,7 +6,8 @@ const path = require('path');
 const express = require('express');
 const { createClient } = require('@supabase/supabase-js');
 const { syncAll, dealUrl, runJobs, checkAccess } = require('./lib/crm');
-const { compute, drill, schedule, PCT_COMPLETE, STATUS } = require('./lib/kpi');
+const { compute, drill, drillPeople, schedule, PCT_COMPLETE, STATUS } = require('./lib/kpi');
+const { syncFunnel, funnelStatus } = require('./lib/funnel');
 
 const {
   PORT = 3000,
@@ -42,12 +43,15 @@ async function loadAll() {
     }
     return out;
   };
-  const [opps, history, invoices, targets, overrides, reps, access, lastSync] = await Promise.all([
+  const [opps, history, invoices, targets, overrides, reps, access, lastSync, events, prospects, touches, jobs] = await Promise.all([
     all('opportunities'), all('opportunity_stage_history'), all('invoices'), all('targets'),
     all('ratio_overrides'), all('reps'), all('access_list'),
     db.from('sync_runs').select('*').order('id', { ascending: false }).limit(1).then(r => r.data?.[0] || null),
+    all('calendar_events'), all('prospects'), all('touches'), all('crm_jobs', 'opportunity_id,status'),
   ]);
-  cache = { at: Date.now(), data: { opps, history, invoices, targets, overrides, reps, access, lastSync } };
+  const calendarsFound = (funnelStatus().calendars_found || []).length > 0;
+  cache = { at: Date.now(), data: { opps, history, invoices, targets, overrides, reps, access, lastSync, events, prospects, touches,
+    jobs: jobs.filter(j => j.status === 'done' && j.opportunity_id), calendarsFound } };
   return cache.data;
 }
 const bust = () => { cache.at = 0; };
@@ -215,6 +219,13 @@ app.get('/api/drill', auth, async (req, res, next) => {
       return res.json(rows.map(i => ({ invoice_number: i.invoice_number, invoice_date: i.invoice_date, client: i.client, programme: i.programme,
         rep: i.rep_name || i.seller_code, status: i.status, amount: i.is_credit_note ? -Math.abs(Number(i.amount_excl_vat)) : Number(i.amount_excl_vat) })));
     }
+    const people = drillPeople(data, { owners: owners(req, req.query.scope || 'me'), month, metric: String(req.query.metric || '') });
+    if (people) {
+      const rn = Object.fromEntries(data.reps.map(r => [r.crm_user_id, r.name]));
+      const loc = process.env.CRM_LOCATION_ID;
+      return res.json(people.map(p => ({ ...p, kind: 'person', rep: rn[p.owner] || 'Unassigned',
+        url: p.contact_id ? `https://app.gohighlevel.com/v2/location/${loc}/contacts/detail/${p.contact_id}` : null })));
+    }
     const list = drill(data, { owners: owners(req, req.query.scope || 'me'), month, metric: String(req.query.metric || '') });
     const repName = Object.fromEntries(data.reps.map(r => [r.crm_user_id, r.name]));
     res.json(list.map(o => ({
@@ -267,7 +278,7 @@ app.put('/api/targets/bulk', auth, managerOnly, async (req, res, next) => {
 app.put('/api/overrides', auth, managerOnly, async (req, res, next) => {
   try {
     const { crm_user_id = null, ratio, value } = req.body || {};
-    if (!['avg_deal_zar', 'win_rate', 'meetings_per_quote', 'small_avg_deal_zar', 'small_win_rate', 'large_share'].includes(ratio)) return res.status(400).json({ error: 'Unknown ratio' });
+    if (!['avg_deal_zar', 'win_rate', 'meetings_per_quote', 'small_avg_deal_zar', 'small_win_rate', 'large_share', 'new_share', 'contact_to_lead', 'lead_to_prequal', 'prequal_to_sale'].includes(ratio)) return res.status(400).json({ error: 'Unknown ratio' });
     let q = db.from('ratio_overrides').delete().eq('ratio', ratio);
     q = crm_user_id ? q.eq('crm_user_id', crm_user_id) : q.is('crm_user_id', null);
     await q;
@@ -361,7 +372,8 @@ app.get('/api/data-status', auth, managerOnly, async (req, res, next) => {
     const dates = inv.map(i => String(i.invoice_date)).sort();
     const year = String(new Date().getUTCFullYear());
     res.json({
-      deals: data.opps.length, lastSync: data.lastSync,
+      deals: data.opps.length, lastSync: data.lastSync, crm: funnelStatus(),
+      funnel: { contacts: data.prospects.length, meetings: data.events.length, attempts: data.touches.length },
       invoices: { count: inv.length, total: inv.reduce((a, i) => a + amt(i), 0), from: dates[0], to: dates[dates.length - 1], loaded_at: latest?.loaded_at, source_file: latest?.source_file },
       sellers: data.reps.filter(r => r.active).map(r => ({ id: r.crm_user_id, name: r.name, code: r.invoice_code, kind: r.kind,
         ytd: inv.filter(i => i.crm_user_id === r.crm_user_id && String(i.invoice_date).startsWith(year)).reduce((a, i) => a + amt(i), 0) })),
@@ -422,7 +434,7 @@ app.post('/api/invoices/import', auth, managerOnly, async (req, res, next) => {
 });
 
 // ---------- yearly KPI plan: business target (manager), rep commitment, notes, quarter focus, sign-off
-const PLAN_RATIOS = ['avg_deal_zar', 'win_rate', 'meetings_per_quote', 'small_avg_deal_zar', 'small_win_rate', 'large_share'];
+const PLAN_RATIOS = ['avg_deal_zar', 'win_rate', 'meetings_per_quote', 'small_avg_deal_zar', 'small_win_rate', 'large_share', 'new_share', 'contact_to_lead', 'lead_to_prequal', 'prequal_to_sale'];
 function canSeeRep(req, rep) { return req.user.canSeeTeam || req.user.rep?.crm_user_id === rep; }
 function canEditRep(req, rep) { return req.user.isManager || req.user.rep?.crm_user_id === rep; }
 
@@ -629,7 +641,7 @@ app.post('/api/sync', auth, managerOnly, async (req, res, next) => {
 });
 
 app.get('/api/crm-check', auth, managerOnly, async (req, res, next) => {
-  try { res.json(await checkAccess()); } catch (e) { next(e); }
+  try { res.json({ access: await checkAccess(), funnel: funnelStatus() }); } catch (e) { next(e); }
 });
 
 app.get('/healthz', (req, res) => res.json({ ok: true }));
@@ -650,6 +662,7 @@ async function tick() {
   if (!process.env.CRM_TOKEN) { console.warn('CRM_TOKEN not set yet: sync skipped'); return; }
   try { if (await runJobs(db)) await new Promise(r => setTimeout(r, 2000)); } catch (e) { console.error('jobs failed', e); }
   try { await syncAll(db); bust(); } catch (e) { /* logged in syncAll */ }
+  try { await syncFunnel(db); bust(); } catch (e) { console.error('funnel sync failed', e); }
 }
 setTimeout(tick, 5_000);
 // On start-up, note in the logs what the CRM key can read (scopes), for setup checks.
