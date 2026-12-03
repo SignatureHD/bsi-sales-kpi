@@ -239,11 +239,11 @@ async function renderTargets() {
         <td class="px-3 py-1.5 text-right font-semibold bg-plum-light/60" data-total-month="${m}"></td></tr>`).join('') + `
       <tr class="bg-slate-50 text-slate-700 font-semibold border-b border-slate-200">
         <td class="pr-4 py-2">Q${qi + 1} total</td>
-        ${t.reps.map(r => `<td class="px-2 py-2 text-right" data-total-q="${qi}" data-rep="${esc(r.id)}"></td>`).join('')}
-        <td class="px-3 py-2 text-right bg-plum-light" data-total-q-all="${qi}"></td></tr>`).join('') + `
+        ${t.reps.map(r => `<td class="px-2 py-2 text-right whitespace-nowrap" data-total-q="${qi}" data-rep="${esc(r.id)}"></td>`).join('')}
+        <td class="px-3 py-2 text-right whitespace-nowrap bg-plum-light" data-total-q-all="${qi}"></td></tr>`).join('') + `
     <tr class="font-bold text-plum"><td class="pr-4 py-3">Year ${year}</td>
-      ${t.reps.map(r => `<td class="px-2 py-3 text-right" data-total-rep="${esc(r.id)}"></td>`).join('')}
-      <td class="px-3 py-3 text-right bg-plum-light" data-total-all></td></tr>`;
+      ${t.reps.map(r => `<td class="px-2 py-3 text-right whitespace-nowrap" data-total-rep="${esc(r.id)}"></td>`).join('')}
+      <td class="px-3 py-3 text-right whitespace-nowrap bg-plum-light" data-total-all></td></tr>`;
 
   const body = $('targets-body');
   const totals = () => {
