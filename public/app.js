@@ -12,7 +12,7 @@ const cfg = await fetch('/api/config').then(r => r.json());
 const sb = createClient(cfg.supabaseUrl, cfg.supabaseKey);
 let session = (await sb.auth.getSession()).data.session;
 let me = null;
-const state = { view: 'me', rep: null, month: new Date().toISOString().slice(0, 7) };
+const state = { view: 'me', rep: '', month: new Date().toISOString().slice(0, 7), section: 'targets' };
 
 async function api(path, opts = {}) {
   const res = await fetch(path, {
@@ -37,6 +37,8 @@ $('signin-form').addEventListener('submit', async e => {
   $('signin-msg').textContent = error ? 'Email or password is wrong.' : '';
 });
 $('signout').addEventListener('click', async () => { await sb.auth.signOut(); location.reload(); });
+$('user-btn').addEventListener('click', e => { e.stopPropagation(); $('user-menu').hidden = !$('user-menu').hidden; });
+document.addEventListener('click', () => { $('user-menu').hidden = true; });
 $('change-pw').addEventListener('click', async () => {
   const pw = prompt('New password (at least 8 characters)');
   if (!pw) return;
@@ -44,30 +46,31 @@ $('change-pw').addEventListener('click', async () => {
   const { error } = await sb.auth.updateUser({ password: pw });
   alert(error ? error.message : 'Password changed.');
 });
+$('settings-btn').addEventListener('click', () => { state.view = 'settings'; refresh(); });
 sb.auth.onAuthStateChange((_e, s) => { const had = !!session; session = s; if (s && !had) start(); });
 
 // ---------- layout
 function renderTabs() {
   const tabs = [];
   if (me.crmUserId) tabs.push(['me', 'My figures']);
-  if (me.canSeeTeam) tabs.push(['team', 'Team'], ['rep', 'One rep']);
-  if (me.isManager) tabs.push(['targets', 'Targets']);
+  if (me.canSeeTeam) tabs.push(['team', 'Team']);
   $('tabs').innerHTML = tabs.map(([k, label]) =>
     `<button data-tab="${k}" class="px-3 py-1.5 rounded-md ${state.view === k ? 'bg-white shadow text-plum font-semibold' : 'text-slate-600'}">${label}</button>`).join('');
   $('tabs').querySelectorAll('button').forEach(b => b.onclick = () => { state.view = b.dataset.tab; refresh(); });
-  $('rep-pick').hidden = state.view !== 'rep';
-  $('month').hidden = state.view === 'targets';
+  $('rep-pick').hidden = state.view !== 'team';
+  $('settings-btn').hidden = !me.isManager;
+  $('settings-btn').classList.toggle('text-plum', state.view === 'settings');
 }
 
-function scope() { return state.view === 'team' ? 'team' : state.view === 'rep' ? (state.rep || me.reps[0]?.id) : 'me'; }
+function scope() { return state.view === 'team' ? (state.rep || 'team') : 'me'; }
 
 async function refresh() {
   showError('');
   renderTabs();
-  $('view-kpis').hidden = state.view === 'targets';
-  $('view-targets').hidden = state.view !== 'targets';
+  $('view-kpis').hidden = state.view === 'settings';
+  $('view-settings').hidden = state.view !== 'settings';
   try {
-    if (state.view === 'targets') return await renderTargets();
+    if (state.view === 'settings') return await renderSettings();
     const k = await api(`/api/kpis?scope=${encodeURIComponent(scope())}&month=${state.month}`);
     renderKpis(k);
   } catch (e) { showError(e.message); }
@@ -88,7 +91,7 @@ function card({ title, big, sub, target, good, metric, help }) {
 
 function renderKpis(k) {
   const m = k.measures;
-  const label = state.view === 'team' ? 'Team' : state.view === 'rep' ? (me.reps.find(r => r.id === scope())?.name || 'Rep') : 'My figures';
+  const label = state.view === 'team' ? (state.rep ? (me.reps.find(r => r.id === state.rep)?.name || 'Rep') : 'Team') : 'My figures';
   $('scope-title').textContent = label;
   const monthName = new Date(`${k.month}-01T00:00:00Z`).toLocaleString('en-ZA', { month: 'long', year: 'numeric', timeZone: 'UTC' });
   $('period-note').textContent = `${monthName} · coverage measured for ${k.quarter}`;
@@ -104,7 +107,7 @@ function renderKpis(k) {
       target: 'Benchmark 50%', sub: `Based on ${SOURCE[m.meeting_to_quote.source]}` }),
     card({ title: 'Win rate', big: pct(m.win_rate.value), sub: `Quotes that became signed deals · ${SOURCE[m.win_rate.source]}` }),
     card({ title: 'Average deal size', big: rand(m.avg_deal.value), sub: `Signed deals · ${SOURCE[m.avg_deal.source]}` }),
-    card({ title: 'Invoiced this month', big: rand(m.invoiced.value), good: m.invoiced.target ? m.invoiced.value >= m.invoiced.target : null,
+    card({ title: 'Invoiced this month', metric: 'invoiced', big: rand(m.invoiced.value), good: m.invoiced.target ? m.invoiced.value >= m.invoiced.target : null,
       target: `Budget ${rand(m.invoiced.target)}`, sub: `Year to date ${rand(m.invoiced.ytd)} of ${rand(m.invoiced.ytd_target)}` }),
     card({ title: 'Signed this month', big: num(k.activity.won_count), sub: `${rand(k.activity.won_value_zar)} · step 8, Close`, metric: 'won' }),
   ].join('');
@@ -140,7 +143,7 @@ function renderKpis(k) {
         <td class="pr-3 text-right">${pct(r.measures.win_rate.value)}</td>
         <td class="pr-3 text-right">${num(r.warnings.stale)}</td>
       </tr>`).join('');
-    $('team-rows').querySelectorAll('[data-rep]').forEach(b => b.onclick = () => { state.view = 'rep'; state.rep = b.dataset.rep; $('rep-pick').value = state.rep; refresh(); });
+    $('team-rows').querySelectorAll('[data-rep]').forEach(b => b.onclick = () => { state.view = 'team'; state.rep = b.dataset.rep; $('rep-pick').value = state.rep; refresh(); });
   }
 
   document.querySelectorAll('[data-metric]').forEach(el => {
@@ -158,6 +161,21 @@ async function openDrill(metric, title) {
   try {
     const rows = await api(`/api/drill?scope=${encodeURIComponent(scope())}&month=${state.month}&metric=${encodeURIComponent(metric)}`);
     $('drill-empty').hidden = rows.length > 0;
+    if (metric === 'invoiced') {
+      $('drill-head').innerHTML = '<tr><th class="py-2 pr-3">Invoice</th><th class="pr-3">Date</th><th class="pr-3">Client</th><th class="pr-3">Programme / reference</th><th class="pr-3">Sales person</th><th class="pr-3">Status</th><th class="pr-3 text-right">Excl VAT</th></tr>';
+      $('drill-rows').innerHTML = rows.map(r => `
+        <tr class="border-b last:border-0">
+          <td class="py-2 pr-3 font-medium whitespace-nowrap">${esc(r.invoice_number)}</td>
+          <td class="pr-3 whitespace-nowrap">${esc(r.invoice_date)}</td>
+          <td class="pr-3">${esc(r.client || '')}</td>
+          <td class="pr-3">${esc(r.programme || '')}</td>
+          <td class="pr-3">${esc(r.rep || '')}</td>
+          <td class="pr-3">${esc(r.status || '')}</td>
+          <td class="pr-3 text-right whitespace-nowrap ${r.amount < 0 ? 'text-red-700' : ''}">${rand(r.amount)}</td>
+        </tr>`).join('') + (rows.length ? `<tr class="font-semibold"><td class="py-2" colspan="6">Total</td><td class="pr-3 text-right">${rand(rows.reduce((a, r) => a + r.amount, 0))}</td></tr>` : '');
+      return;
+    }
+    $('drill-head').innerHTML = '<tr><th class="py-2 pr-3">Deal</th><th class="pr-3">Client</th><th class="pr-3">Rep</th><th class="pr-3">Step</th><th class="pr-3 text-right">Value</th><th class="pr-3">Next action</th><th class="pr-3">Due</th><th></th></tr>';
     $('drill-rows').innerHTML = rows.map(r => `
       <tr class="border-b last:border-0 align-top">
         <td class="py-2 pr-3 font-medium">${esc(r.name)}</td>
@@ -175,47 +193,75 @@ $('drill-close').onclick = () => { $('drill').hidden = true; };
 $('drill').onclick = e => { if (e.target.id === 'drill') $('drill').hidden = true; };
 document.addEventListener('keydown', e => { if (e.key === 'Escape') $('drill').hidden = true; });
 
-// ---------- targets (Sales Manager)
+// ---------- settings (Sales Manager)
+const SECTIONS = [['targets', 'Targets'], ['ratios', 'Ratio overrides'], ['people', 'Who can sign in'], ['data', 'Data']];
+async function renderSettings() {
+  $('settings-nav').innerHTML = SECTIONS.map(([k, label]) =>
+    `<button data-s="${k}" class="text-left px-3 py-2 rounded-lg ${state.section === k ? 'bg-white shadow-sm text-plum font-semibold' : 'text-slate-600 hover:bg-white/60'}">${label}</button>`).join('');
+  $('settings-nav').querySelectorAll('button').forEach(b => b.onclick = () => { state.section = b.dataset.s; renderSettings(); });
+  document.querySelectorAll('#view-settings [data-section]').forEach(el => { el.hidden = el.dataset.section !== state.section; });
+  try {
+    if (state.section === 'targets') await renderTargets();
+    if (state.section === 'ratios') await renderRatios();
+    if (state.section === 'people') await renderAccess();
+    if (state.section === 'data') await renderData();
+  } catch (e) { showError(e.message); }
+}
+
+const parseRand = s => Number(String(s).replace(/[^\d.]/g, '')) || 0;
+const fmtRand = v => v ? Math.round(v).toLocaleString('en-ZA') : '';
+const targetYear = () => $('target-year').value || String(new Date().getUTCFullYear() + 1);
+
 async function renderTargets() {
-  const year = $('target-year').value || String(new Date().getUTCFullYear() + 1);
+  const year = targetYear();
   $('target-year').value = year;
   const t = await api(`/api/targets?year=${year}`);
   const months = Array.from({ length: 12 }, (_, i) => `${year}-${String(i + 1).padStart(2, '0')}`);
-  const short = m => new Date(`${m}-01T00:00:00Z`).toLocaleString('en-ZA', { month: 'short', timeZone: 'UTC' });
-  // Months run down the page, reps across, so each box has room for a full rand amount.
   const long = m => new Date(`${m}-01T00:00:00Z`).toLocaleString('en-ZA', { month: 'long', timeZone: 'UTC' });
-  const parse = s => Number(String(s).replace(/[^\d.]/g, '')) || 0;
-  const fmt = v => v ? Math.round(v).toLocaleString('en-ZA') : '';
   const store = {};
   t.targets.forEach(x => { store[`${x.crm_user_id}|${String(x.month).slice(0, 7)}`] = Number(x.budget_zar) || 0; });
   const get = (rep, m) => store[`${rep}|${m}`] || 0;
+  const sumRep = (rep, ms) => ms.reduce((a, m) => a + get(rep, m), 0);
+  const sumAll = ms => t.reps.reduce((a, r) => a + sumRep(r.id, ms), 0);
+  const quarters = [0, 1, 2, 3].map(q => months.slice(q * 3, q * 3 + 3));
+
+  $('fill-rep').innerHTML = t.reps.map(r => `<option value="${esc(r.id)}">${esc(r.name)}</option>`).join('');
 
   $('targets-head').innerHTML = `<tr class="text-left text-slate-500 border-b">
-    <th class="pr-4 py-2">Month</th>${t.reps.map(r => `<th class="px-2 py-2 text-right whitespace-nowrap">${esc(r.name)}</th>`).join('')}
-    <th class="px-2 py-2 text-right">Team</th></tr>`;
-  $('targets-body').innerHTML = months.map(m => `
-    <tr class="border-b border-slate-100">
-      <td class="pr-4 py-1.5 whitespace-nowrap">${long(m)}</td>
-      ${t.reps.map(r => `<td class="px-2 py-1.5"><div class="flex items-center gap-1"><span class="text-slate-400">R</span>
-        <input data-rep="${esc(r.id)}" data-month="${m}" value="${fmt(get(r.id, m))}" inputmode="numeric" placeholder="0"
-          class="w-36 border border-slate-300 rounded px-2 py-1.5 text-right focus:outline-none focus:ring-2 focus:ring-plum" /></div></td>`).join('')}
-      <td class="px-2 py-1.5 text-right font-semibold" data-total-month="${m}"></td></tr>`).join('') + `
-    <tr class="bg-slate-50 font-semibold"><td class="pr-4 py-2">Year ${year}</td>
-      ${t.reps.map(r => `<td class="px-2 py-2 text-right" data-total-rep="${esc(r.id)}"></td>`).join('')}
-      <td class="px-2 py-2 text-right" data-total-all></td></tr>`;
+    <th class="pr-4 py-2 w-40">Month</th>${t.reps.map(r => `<th class="px-2 py-2 text-right whitespace-nowrap">${esc(r.name)}</th>`).join('')}
+    <th class="px-3 py-2 text-right bg-plum-light text-plum">Team</th></tr>`;
+  $('targets-body').innerHTML = quarters.map((qm, qi) => qm.map(m => `
+      <tr class="border-b border-slate-100">
+        <td class="pr-4 py-1.5 whitespace-nowrap">${long(m)}</td>
+        ${t.reps.map(r => `<td class="px-2 py-1.5"><div class="flex items-center justify-end gap-1"><span class="text-slate-400">R</span>
+          <input data-rep="${esc(r.id)}" data-month="${m}" value="${fmtRand(get(r.id, m))}" inputmode="numeric" placeholder="0"
+            class="w-full max-w-[10rem] border border-slate-300 rounded px-2 py-1.5 text-right focus:outline-none focus:ring-2 focus:ring-plum" /></div></td>`).join('')}
+        <td class="px-3 py-1.5 text-right font-semibold bg-plum-light/60" data-total-month="${m}"></td></tr>`).join('') + `
+      <tr class="bg-slate-50 text-slate-700 font-semibold border-b border-slate-200">
+        <td class="pr-4 py-2">Q${qi + 1} total</td>
+        ${t.reps.map(r => `<td class="px-2 py-2 text-right" data-total-q="${qi}" data-rep="${esc(r.id)}"></td>`).join('')}
+        <td class="px-3 py-2 text-right bg-plum-light" data-total-q-all="${qi}"></td></tr>`).join('') + `
+    <tr class="font-bold text-plum"><td class="pr-4 py-3">Year ${year}</td>
+      ${t.reps.map(r => `<td class="px-2 py-3 text-right" data-total-rep="${esc(r.id)}"></td>`).join('')}
+      <td class="px-3 py-3 text-right bg-plum-light" data-total-all></td></tr>`;
 
+  const body = $('targets-body');
   const totals = () => {
-    months.forEach(m => { $('targets-body').querySelector(`[data-total-month="${m}"]`).textContent = rand(t.reps.reduce((a, r) => a + get(r.id, m), 0)); });
-    t.reps.forEach(r => { $('targets-body').querySelector(`[data-total-rep="${CSS.escape(r.id)}"]`).textContent = rand(months.reduce((a, m) => a + get(r.id, m), 0)); });
-    $('targets-body').querySelector('[data-total-all]').textContent = rand(t.reps.reduce((a, r) => a + months.reduce((b, m) => b + get(r.id, m), 0), 0));
+    months.forEach(m => { body.querySelector(`[data-total-month="${m}"]`).textContent = rand(sumAll([m])); });
+    quarters.forEach((qm, qi) => {
+      t.reps.forEach(r => { body.querySelector(`[data-total-q="${qi}"][data-rep="${CSS.escape(r.id)}"]`).textContent = rand(sumRep(r.id, qm)); });
+      body.querySelector(`[data-total-q-all="${qi}"]`).textContent = rand(sumAll(qm));
+    });
+    t.reps.forEach(r => { body.querySelector(`[data-total-rep="${CSS.escape(r.id)}"]`).textContent = rand(sumRep(r.id, months)); });
+    body.querySelector('[data-total-all]').textContent = rand(sumAll(months));
   };
   totals();
 
-  $('targets-body').querySelectorAll('input').forEach(inp => {
+  body.querySelectorAll('input').forEach(inp => {
     const key = `${inp.dataset.rep}|${inp.dataset.month}`;
-    inp.oninput = () => { store[key] = parse(inp.value); totals(); };       // totals update as you type
-    inp.onchange = async () => {                                             // saves when you leave the box
-      store[key] = parse(inp.value); inp.value = fmt(store[key]); totals();
+    inp.oninput = () => { store[key] = parseRand(inp.value); totals(); };
+    inp.onchange = async () => {
+      store[key] = parseRand(inp.value); inp.value = fmtRand(store[key]); totals();
       try {
         await api('/api/targets', { method: 'PUT', body: JSON.stringify({ crm_user_id: inp.dataset.rep, month: inp.dataset.month, budget_zar: store[key] }) });
         inp.classList.add('bg-green-50', 'border-green-500'); setTimeout(() => inp.classList.remove('bg-green-50', 'border-green-500'), 900);
@@ -223,20 +269,38 @@ async function renderTargets() {
     };
     inp.onkeydown = e => { if (e.key === 'Enter') inp.blur(); };
   });
+}
+$('fill-form').addEventListener('submit', async e => {
+  e.preventDefault();
+  const amount = parseRand($('fill-amount').value);
+  const perMonth = $('fill-mode').value === 'year' ? Math.round(amount / 12) : amount;
+  const rep = $('fill-rep').value, name = $('fill-rep').selectedOptions[0]?.textContent;
+  if (!confirm(`Set ${name}'s budget to R ${fmtRand(perMonth)} for every month of ${targetYear()}? This replaces what is there.`)) return;
+  $('fill-msg').textContent = 'Saving…';
+  try {
+    await api('/api/targets/bulk', { method: 'PUT', body: JSON.stringify({ crm_user_id: rep, year: targetYear(), budget_zar: perMonth }) });
+    $('fill-msg').textContent = 'Saved.'; $('fill-amount').value = '';
+    await renderTargets();
+  } catch (err) { $('fill-msg').textContent = err.message; }
+});
+$('target-year').onchange = () => renderSettings();
 
+async function renderRatios() {
+  const t = await api(`/api/targets?year=${targetYear()}`);
   const ov = (rep, ratio) => t.overrides.find(o => o.crm_user_id === rep && o.ratio === ratio)?.value ?? '';
   $('overrides-body').innerHTML = t.reps.map(r => `
-    <tr><td class="pr-4 py-1">${esc(r.name)}</td>
-      <td class="pr-4"><input data-rep="${esc(r.id)}" data-ratio="avg_deal_zar" value="${ov(r.id, 'avg_deal_zar')}" class="w-32 border border-slate-300 rounded px-1.5 py-1 text-right" /></td>
-      <td class="pr-4"><input data-rep="${esc(r.id)}" data-ratio="win_rate" value="${ov(r.id, 'win_rate') === '' ? '' : Math.round(ov(r.id, 'win_rate') * 100)}" class="w-20 border border-slate-300 rounded px-1.5 py-1 text-right" /></td>
-      <td class="pr-4"><input data-rep="${esc(r.id)}" data-ratio="meetings_per_quote" value="${ov(r.id, 'meetings_per_quote')}" class="w-20 border border-slate-300 rounded px-1.5 py-1 text-right" /></td></tr>`).join('');
+    <tr><td class="pr-6 py-1.5 whitespace-nowrap">${esc(r.name)}</td>
+      <td class="pr-6"><input data-rep="${esc(r.id)}" data-ratio="avg_deal_zar" value="${ov(r.id, 'avg_deal_zar')}" class="w-36 border border-slate-300 rounded px-2 py-1.5 text-right" /></td>
+      <td class="pr-6"><input data-rep="${esc(r.id)}" data-ratio="win_rate" value="${ov(r.id, 'win_rate') === '' ? '' : Math.round(ov(r.id, 'win_rate') * 100)}" class="w-24 border border-slate-300 rounded px-2 py-1.5 text-right" /></td>
+      <td class="pr-6"><input data-rep="${esc(r.id)}" data-ratio="meetings_per_quote" value="${ov(r.id, 'meetings_per_quote')}" class="w-24 border border-slate-300 rounded px-2 py-1.5 text-right" /></td></tr>`).join('');
   $('overrides-body').querySelectorAll('input').forEach(inp => inp.onchange = async () => {
     const raw = inp.value.trim();
     const value = raw === '' ? null : inp.dataset.ratio === 'win_rate' ? Number(raw) / 100 : Number(raw);
-    try { await api('/api/overrides', { method: 'PUT', body: JSON.stringify({ crm_user_id: inp.dataset.rep, ratio: inp.dataset.ratio, value }) }); }
-    catch (e) { showError(e.message); }
+    try {
+      await api('/api/overrides', { method: 'PUT', body: JSON.stringify({ crm_user_id: inp.dataset.rep, ratio: inp.dataset.ratio, value }) });
+      inp.classList.add('bg-green-50'); setTimeout(() => inp.classList.remove('bg-green-50'), 900);
+    } catch (e) { showError(e.message); }
   });
-  await renderAccess();
 }
 
 async function renderAccess() {
@@ -270,12 +334,79 @@ $('access-form').addEventListener('submit', async e => {
     $('access-form').reset(); renderAccess();
   } catch (err) { showError(err.message); }
 });
-$('target-year').onchange = () => refresh();
+
+async function renderData() {
+  const d = await api('/api/data-status');
+  $('data-crm').textContent = d.lastSync?.finished_at
+    ? `${d.deals} deals in the BSI Sales FY27 pipeline. Last refreshed ${new Date(d.lastSync.finished_at).toLocaleString('en-ZA')}${d.lastSync.error ? ' (with an error: ' + d.lastSync.error + ')' : ''}. Refreshes every 10 minutes.`
+    : 'Not refreshed yet.';
+  $('data-inv').textContent = d.invoices.count
+    ? `${d.invoices.count} invoice lines, ${d.invoices.from} to ${d.invoices.to}, total ${rand(d.invoices.total)} excl VAT. Last loaded ${new Date(d.invoices.loaded_at).toLocaleString('en-ZA')} from ${d.invoices.source_file}.`
+    : 'No invoices loaded yet.';
+  $('codes-body').innerHTML = d.sellers.map(s => `
+    <tr><td class="pr-6 py-1.5 whitespace-nowrap">${esc(s.name)}${s.kind === 'seller' ? ' <span class="text-xs text-slate-400">(not a CRM user)</span>' : ''}</td>
+      <td class="pr-6"><input data-id="${esc(s.id)}" value="${esc(s.code || '')}" class="w-20 border border-slate-300 rounded px-2 py-1 uppercase" /></td>
+      <td class="pr-6 text-right num">${rand(s.ytd)}</td></tr>`).join('');
+  $('codes-body').querySelectorAll('input').forEach(inp => inp.onchange = async () => {
+    try { await api(`/api/reps/${encodeURIComponent(inp.dataset.id)}/code`, { method: 'PUT', body: JSON.stringify({ code: inp.value }) }); renderData(); }
+    catch (e) { showError(e.message); }
+  });
+}
 $('sync-now').onclick = async () => {
   $('sync-msg').textContent = 'Refreshing…';
-  try { const r = await api('/api/sync', { method: 'POST' }); $('sync-msg').textContent = `Done: ${r.deals} deals.`; }
+  try { const r = await api('/api/sync', { method: 'POST' }); $('sync-msg').textContent = `Done: ${r.deals ?? r.opportunities_seen ?? 0} deals.`; renderData(); }
   catch (e) { $('sync-msg').textContent = e.message; }
 };
+$('seller-form').addEventListener('submit', async e => {
+  e.preventDefault();
+  try {
+    await api('/api/sellers', { method: 'POST', body: JSON.stringify({ name: $('seller-name').value, code: $('seller-code').value }) });
+    $('seller-form').reset(); renderData();
+  } catch (err) { showError(err.message); }
+});
+
+// Reads the accounts "Receivable Invoice Summary" export: a code row (e.g. "GD") starts each
+// sales person's block, then invoice rows, then a "Total GD" row.
+function parseInvoiceFile(buf) {
+  const wb = XLSX.read(buf, { type: 'array', cellDates: true });
+  const rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, raw: true, defval: null });
+  const hi = rows.findIndex(r => r && String(r[0] || '').trim() === 'Invoice Number');
+  if (hi < 0) throw new Error('This does not look like the Receivable Invoice Summary (no "Invoice Number" column).');
+  const head = rows[hi].map(h => String(h || '').trim());
+  const col = name => head.indexOf(name);
+  const c = { num: col('Invoice Number'), client: col('Contact'), date: col('Invoice Date'), ref: col('Reference'), net: col('Net'), status: col('Status'), source: col('Source') };
+  if (c.net < 0 || c.date < 0) throw new Error('Could not find the Net and Invoice Date columns.');
+  let code = null; const out = [];
+  for (const r of rows.slice(hi + 1)) {
+    if (!r || r[0] == null) continue;
+    const first = String(r[0]).trim();
+    if (r.slice(1).every(v => v == null || v === '')) { code = first; continue; }
+    if (first.startsWith('Total')) continue;
+    let d = r[c.date];
+    if (!(d instanceof Date)) d = typeof d === 'number' ? new Date(Math.round((d - 25569) * 864e5)) : new Date(d);
+    if (isNaN(d)) continue;
+    const date = new Date(d.getTime() - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
+    out.push({ invoice_number: first, client: r[c.client], invoice_date: date, programme: r[c.ref] == null ? null : String(r[c.ref]),
+      amount_excl_vat: Math.round(Number(r[c.net]) * 100) / 100,
+      is_credit_note: first.startsWith('CRN') || String(r[c.source] || '').includes('Credit Note'),
+      seller_code: code, status: r[c.status] });
+  }
+  return out;
+}
+$('inv-file').addEventListener('change', async e => {
+  const f = e.target.files[0]; if (!f) return;
+  $('inv-msg').textContent = 'Reading…';
+  try {
+    const rows = parseInvoiceFile(await f.arrayBuffer());
+    if (!rows.length) throw new Error('No invoice lines found in this file.');
+    const total = rows.reduce((a, r) => a + r.amount_excl_vat, 0);
+    if (!confirm(`Load ${rows.length} invoice lines totalling ${rand(total)} excl VAT from ${f.name}?`)) { $('inv-msg').textContent = ''; return; }
+    const r = await api('/api/invoices/import', { method: 'POST', body: JSON.stringify({ file: f.name, rows }) });
+    $('inv-msg').textContent = `Loaded ${r.loaded} lines.` + (r.unknownCodes.length ? ` Unknown sales person codes: ${r.unknownCodes.join(', ')}. Add them below, then upload again.` : '');
+    renderData();
+  } catch (err) { $('inv-msg').textContent = err.message; }
+  e.target.value = '';
+});
 
 // ---------- start
 $('month').value = state.month;
@@ -288,8 +419,10 @@ async function start() {
   } catch (e) { $('signin-msg').textContent = e.message; showSignin(); return; }
   $('signin').hidden = true; $('app').hidden = false;
   if (!me.crmUserId) state.view = 'team';
-  $('rep-pick').innerHTML = me.reps.map(r => `<option value="${esc(r.id)}">${esc(r.name)}</option>`).join('');
-  state.rep = me.reps[0]?.id || null;
+  $('rep-pick').innerHTML = '<option value="">Whole team</option>' + me.reps.map(r => `<option value="${esc(r.id)}">${esc(r.name)}</option>`).join('');
+  $('user-name').textContent = me.name;
+  $('user-initials').textContent = me.name.split(/\s+/).map(w => w[0]).slice(0, 2).join('').toUpperCase();
+  $('user-email').textContent = me.email;
   $('sync-note').textContent = me.lastSync?.at ? `Deals last refreshed ${new Date(me.lastSync.at).toLocaleString('en-ZA')}` : 'Deals not refreshed yet';
   refresh();
 }

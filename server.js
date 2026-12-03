@@ -128,6 +128,13 @@ app.get('/api/drill', auth, async (req, res, next) => {
   try {
     const data = await loadAll();
     const month = validMonth(req.query.month);
+    if (req.query.metric === 'invoiced') {
+      const own = owners(req, req.query.scope || 'me');
+      const rows = data.invoices.filter(i => String(i.invoice_date).startsWith(month) && (!own || own.includes(i.crm_user_id)))
+        .sort((a, b) => String(a.invoice_date).localeCompare(String(b.invoice_date)));
+      return res.json(rows.map(i => ({ invoice_number: i.invoice_number, invoice_date: i.invoice_date, client: i.client, programme: i.programme,
+        rep: i.rep_name || i.seller_code, status: i.status, amount: i.is_credit_note ? -Math.abs(Number(i.amount_excl_vat)) : Number(i.amount_excl_vat) })));
+    }
     const list = drill(data, { owners: owners(req, req.query.scope || 'me'), month, metric: String(req.query.metric || '') });
     const repName = Object.fromEntries(data.reps.map(r => [r.crm_user_id, r.name]));
     res.json(list.map(o => ({
@@ -159,6 +166,19 @@ app.put('/api/targets', auth, managerOnly, async (req, res, next) => {
     const { error } = await db.from('targets').upsert(
       { crm_user_id, month: `${month}-01`, budget_zar: amount, updated_by: req.user.email, updated_at: new Date().toISOString() },
       { onConflict: 'crm_user_id,month' });
+    if (error) throw error;
+    bust(); res.json({ ok: true });
+  } catch (e) { next(e); }
+});
+
+app.put('/api/targets/bulk', auth, managerOnly, async (req, res, next) => {
+  try {
+    const { crm_user_id, year } = req.body || {};
+    const amount = Number(req.body?.budget_zar);
+    if (!crm_user_id || !/^\d{4}$/.test(String(year)) || !(amount >= 0)) return res.status(400).json({ error: 'Rep, year and amount are required' });
+    const now = new Date().toISOString();
+    const rows = Array.from({ length: 12 }, (_, i) => ({ crm_user_id, month: `${year}-${String(i + 1).padStart(2, '0')}-01`, budget_zar: amount, updated_by: req.user.email, updated_at: now }));
+    const { error } = await db.from('targets').upsert(rows, { onConflict: 'crm_user_id,month' });
     if (error) throw error;
     bust(); res.json({ ok: true });
   } catch (e) { next(e); }
@@ -248,6 +268,76 @@ app.post('/api/access/password', auth, managerOnly, async (req, res, next) => {
       : await db.auth.admin.createUser({ email, password, email_confirm: true });
     if (error) throw error;
     res.json({ ok: true });
+  } catch (e) { next(e); }
+});
+
+// ---------- data: CRM refresh status, invoices, sales person codes (Sales Manager)
+app.get('/api/data-status', auth, managerOnly, async (req, res, next) => {
+  try {
+    const data = await loadAll();
+    const inv = data.invoices;
+    const amt = i => i.is_credit_note ? -Math.abs(Number(i.amount_excl_vat)) : Number(i.amount_excl_vat);
+    const latest = inv.reduce((a, i) => (!a || i.loaded_at > a.loaded_at ? i : a), null);
+    const dates = inv.map(i => String(i.invoice_date)).sort();
+    const year = String(new Date().getUTCFullYear());
+    res.json({
+      deals: data.opps.length, lastSync: data.lastSync,
+      invoices: { count: inv.length, total: inv.reduce((a, i) => a + amt(i), 0), from: dates[0], to: dates[dates.length - 1], loaded_at: latest?.loaded_at, source_file: latest?.source_file },
+      sellers: data.reps.filter(r => r.active).map(r => ({ id: r.crm_user_id, name: r.name, code: r.invoice_code, kind: r.kind,
+        ytd: inv.filter(i => i.crm_user_id === r.crm_user_id && String(i.invoice_date).startsWith(year)).reduce((a, i) => a + amt(i), 0) })),
+    });
+  } catch (e) { next(e); }
+});
+
+app.put('/api/reps/:id/code', auth, managerOnly, async (req, res, next) => {
+  try {
+    const code = String(req.body?.code || '').trim().toUpperCase() || null;
+    const { error } = await db.from('reps').update({ invoice_code: code }).eq('crm_user_id', req.params.id);
+    if (error) throw Object.assign(new Error(error.code === '23505' ? 'That code is already used by someone else' : error.message), { status: 400 });
+    if (code) {
+      const rep = (await loadAll()).reps.find(r => r.crm_user_id === req.params.id);
+      await db.from('invoices').update({ crm_user_id: req.params.id, rep_name: rep?.name }).eq('seller_code', code);
+    }
+    bust(); res.json({ ok: true });
+  } catch (e) { next(e); }
+});
+
+app.post('/api/sellers', auth, managerOnly, async (req, res, next) => {
+  try {
+    const name = String(req.body?.name || '').trim();
+    const code = String(req.body?.code || '').trim().toUpperCase();
+    if (!name || !/^[A-Z0-9]{1,6}$/.test(code)) return res.status(400).json({ error: 'Name and a short code (letters) are required' });
+    const id = 'seller-' + code.toLowerCase();
+    const { error } = await db.from('reps').insert({ crm_user_id: id, name, role: 'rep', active: true, kind: 'seller', invoice_code: code });
+    if (error) throw Object.assign(new Error(error.code === '23505' ? 'That code is already used' : error.message), { status: 400 });
+    await db.from('invoices').update({ crm_user_id: id, rep_name: name }).eq('seller_code', code);
+    bust(); res.json({ ok: true });
+  } catch (e) { next(e); }
+});
+
+app.post('/api/invoices/import', auth, managerOnly, async (req, res, next) => {
+  try {
+    const rows = Array.isArray(req.body?.rows) ? req.body.rows : [];
+    const file = String(req.body?.file || 'upload').slice(0, 200);
+    if (!rows.length || rows.length > 20000) return res.status(400).json({ error: 'No invoice lines received' });
+    const { reps } = await loadAll();
+    const byCode = Object.fromEntries(reps.filter(r => r.invoice_code).map(r => [r.invoice_code.toUpperCase(), r]));
+    const unknown = new Set();
+    const now = new Date().toISOString();
+    const clean = rows.filter(r => r.invoice_number && /^\d{4}-\d{2}-\d{2}$/.test(r.invoice_date) && Number.isFinite(Number(r.amount_excl_vat))).map(r => {
+      const code = String(r.seller_code || '').trim().toUpperCase();
+      const rep = byCode[code];
+      if (!rep) unknown.add(code || '(none)');
+      return { invoice_number: String(r.invoice_number).trim(), invoice_date: r.invoice_date, client: r.client ? String(r.client) : null,
+        programme: r.programme ? String(r.programme) : null, amount_excl_vat: Number(r.amount_excl_vat), is_credit_note: !!r.is_credit_note,
+        seller_code: code || null, status: r.status ? String(r.status) : null, rep_name: rep?.name || null, crm_user_id: rep?.crm_user_id || null,
+        source_file: file, loaded_at: now };
+    });
+    for (let i = 0; i < clean.length; i += 500) {
+      const { error } = await db.from('invoices').upsert(clean.slice(i, i + 500), { onConflict: 'invoice_number,is_credit_note' });
+      if (error) throw error;
+    }
+    bust(); res.json({ loaded: clean.length, unknownCodes: [...unknown] });
   } catch (e) { next(e); }
 });
 

@@ -56,10 +56,21 @@
           <div id="sync-note" class="text-xs text-slate-500"></div>
         </div>
         <nav id="tabs" class="flex gap-1 bg-slate-100 rounded-lg p-1 text-sm"></nav>
-        <select id="rep-pick" hidden class="border border-slate-300 rounded-lg px-2 py-1.5 text-sm"></select>
-        <input id="month" type="month" class="border border-slate-300 rounded-lg px-2 py-1.5 text-sm" />
-        <button id="change-pw" class="text-sm text-slate-500 hover:text-plum">Change password</button>
-        <button id="signout" class="text-sm text-slate-500 hover:text-plum">Sign out</button>
+        <button id="settings-btn" hidden title="Settings" class="p-2 rounded-lg text-slate-500 hover:text-plum hover:bg-slate-100">
+          <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M10.3 4.3c.4-1.7 2.9-1.7 3.4 0a1.7 1.7 0 0 0 2.6 1.1c1.5-.9 3.3.8 2.4 2.4a1.7 1.7 0 0 0 1 2.5c1.8.4 1.8 2.9 0 3.4a1.7 1.7 0 0 0-1 2.6c.9 1.5-.9 3.3-2.4 2.4a1.7 1.7 0 0 0-2.6 1c-.4 1.8-2.9 1.8-3.4 0a1.7 1.7 0 0 0-2.5-1c-1.6.9-3.3-.9-2.4-2.4a1.7 1.7 0 0 0-1.1-2.6c-1.7-.4-1.7-2.9 0-3.4a1.7 1.7 0 0 0 1.1-2.5c-.9-1.6.8-3.3 2.4-2.4a1.7 1.7 0 0 0 2.5-1.1z"/><circle cx="12" cy="12" r="3"/></svg>
+        </button>
+        <div class="relative">
+          <button id="user-btn" class="flex items-center gap-2 text-sm text-slate-700 hover:text-plum px-2 py-1.5 rounded-lg hover:bg-slate-100">
+            <span id="user-initials" class="h-7 w-7 rounded-full bg-plum text-white text-xs font-bold flex items-center justify-center"></span>
+            <span id="user-name"></span>
+            <svg class="h-4 w-4" viewBox="0 0 20 20" fill="currentColor"><path d="M5.3 7.3a1 1 0 0 1 1.4 0L10 10.6l3.3-3.3a1 1 0 1 1 1.4 1.4l-4 4a1 1 0 0 1-1.4 0l-4-4a1 1 0 0 1 0-1.4z"/></svg>
+          </button>
+          <div id="user-menu" hidden class="absolute right-0 mt-1 w-48 bg-white border border-slate-200 rounded-lg shadow-lg py-1 text-sm z-40">
+            <div id="user-email" class="px-3 py-2 text-xs text-slate-500 border-b truncate"></div>
+            <button id="change-pw" class="block w-full text-left px-3 py-2 hover:bg-slate-50">Change password</button>
+            <button id="signout" class="block w-full text-left px-3 py-2 hover:bg-slate-50">Sign out</button>
+          </div>
+        </div>
       </div>
     </header>
 
@@ -67,9 +78,11 @@
       <div id="error" hidden class="bg-red-50 border border-red-200 text-red-800 rounded-lg p-3 text-sm"></div>
 
       <div id="view-kpis" class="space-y-6">
-        <div class="flex items-baseline gap-3">
+        <div class="flex flex-wrap items-center gap-3">
           <h2 id="scope-title" class="text-xl font-bold"></h2>
-          <span id="period-note" class="text-sm text-slate-500"></span>
+          <span id="period-note" class="text-sm text-slate-500 mr-auto"></span>
+          <select id="rep-pick" hidden class="border border-slate-300 rounded-lg px-2 py-1.5 text-sm bg-white"></select>
+          <input id="month" type="month" class="border border-slate-300 rounded-lg px-2 py-1.5 text-sm bg-white" />
         </div>
 
         <!-- The seven measures -->
@@ -101,42 +114,97 @@
         <p class="text-xs text-slate-500">How the targets work: you set a rand budget per rep per month. Deals needed = budget ÷ average deal. Quotes needed = deals ÷ win rate. Meetings needed = quotes × meetings per quote. Ratios use each rep's last 12 months once they have 5 decided quotes, otherwise the team's.</p>
       </div>
 
-      <!-- Targets (Sales Manager) -->
-      <div id="view-targets" hidden class="space-y-6">
-        <div class="flex items-center gap-3">
-          <h2 class="text-xl font-bold mr-auto">Targets</h2>
-          <label class="text-sm">Year <input id="target-year" type="number" class="border border-slate-300 rounded-lg px-2 py-1 w-24 ml-1" /></label>
-        </div>
-        <div class="bg-white rounded-xl border border-slate-200 p-4 overflow-x-auto">
-          <h3 class="font-semibold mb-1">Monthly sales budget per rep (R, excl VAT)</h3>
-          <p class="text-xs text-slate-500 mb-3">The only number you type. Each box saves when you press Enter or click away; totals update as you type. No need to refresh.</p>
-          <table class="text-sm num"><thead id="targets-head"></thead><tbody id="targets-body"></tbody></table>
-        </div>
-        <div class="bg-white rounded-xl border border-slate-200 p-4 overflow-x-auto">
-          <h3 class="font-semibold mb-1">Ratio overrides</h3>
-          <p class="text-xs text-slate-500 mb-3">Leave blank to use the measured ratio. Fill in only when one big deal or an odd month distorts a rep's numbers.</p>
-          <table class="text-sm num">
-            <thead class="text-left text-slate-500"><tr><th class="pr-4 py-1">Rep</th><th class="pr-4">Average deal (R)</th><th class="pr-4">Win rate (%)</th><th class="pr-4">Meetings per quote</th></tr></thead>
-            <tbody id="overrides-body"></tbody>
-          </table>
-        </div>
-        <div class="bg-white rounded-xl border border-slate-200 p-4 overflow-x-auto">
-          <h3 class="font-semibold mb-1">Who can sign in</h3>
-          <p class="text-xs text-slate-500 mb-3">CRM users appear here automatically. Add anyone else (for example the CEO) as Team view or Sales Manager. Set a password, then tell the person their password yourself.</p>
-          <table class="text-sm w-full">
-            <thead class="text-left text-slate-500 border-b"><tr><th class="py-2 pr-3">Name</th><th class="pr-3">Email</th><th class="pr-3">Access</th><th class="pr-3">Last signed in</th><th></th></tr></thead>
-            <tbody id="access-body"></tbody>
-          </table>
-          <form id="access-form" class="flex flex-wrap gap-2 mt-4 text-sm">
-            <input id="access-name" required placeholder="Name" class="border border-slate-300 rounded-lg px-2 py-1.5" />
-            <input id="access-email" type="email" required placeholder="Email" class="border border-slate-300 rounded-lg px-2 py-1.5 w-64" />
-            <select id="access-role" class="border border-slate-300 rounded-lg px-2 py-1.5"><option value="viewer">Team view</option><option value="manager">Sales Manager</option></select>
-            <button class="bg-plum hover:bg-plum-dark text-white font-semibold rounded-lg px-3 py-1.5">Add person</button>
-          </form>
-        </div>
-        <div class="flex gap-3">
-          <button id="sync-now" class="bg-plum hover:bg-plum-dark text-white text-sm font-semibold rounded-lg px-4 py-2">Refresh deals from the CRM now</button>
-          <span id="sync-msg" class="text-sm text-slate-600 self-center"></span>
+      <!-- Settings (Sales Manager) -->
+      <div id="view-settings" hidden class="flex flex-col md:flex-row gap-6">
+        <aside class="md:w-48 shrink-0">
+          <h2 class="text-xl font-bold mb-4">Settings</h2>
+          <nav id="settings-nav" class="flex md:flex-col gap-1 text-sm"></nav>
+        </aside>
+        <div class="flex-1 min-w-0 space-y-6">
+
+          <section data-section="targets" class="space-y-4">
+            <div class="flex flex-wrap items-center gap-3">
+              <h3 class="text-lg font-semibold mr-auto">Monthly sales budget (R, excl VAT)</h3>
+              <label class="text-sm">Year <input id="target-year" type="number" class="border border-slate-300 rounded-lg px-2 py-1 w-24 ml-1" /></label>
+            </div>
+            <div class="bg-white rounded-xl border border-slate-200 p-4">
+              <div class="text-sm font-semibold mb-2">Quick fill</div>
+              <form id="fill-form" class="flex flex-wrap items-center gap-2 text-sm">
+                <select id="fill-rep" class="border border-slate-300 rounded-lg px-2 py-1.5"></select>
+                <span class="text-slate-400">R</span>
+                <input id="fill-amount" inputmode="numeric" required placeholder="Amount" class="border border-slate-300 rounded-lg px-2 py-1.5 w-40 text-right" />
+                <select id="fill-mode" class="border border-slate-300 rounded-lg px-2 py-1.5">
+                  <option value="month">per month (same every month)</option>
+                  <option value="year">for the year (spread evenly)</option>
+                </select>
+                <button class="bg-plum hover:bg-plum-dark text-white font-semibold rounded-lg px-3 py-1.5">Fill all 12 months</button>
+                <span id="fill-msg" class="text-slate-500"></span>
+              </form>
+              <p class="text-xs text-slate-500 mt-2">Then change any single month in the grid below. Each box saves when you press Enter or click away.</p>
+            </div>
+            <div class="bg-white rounded-xl border border-slate-200 p-4 overflow-x-auto">
+              <table class="w-full text-sm num"><thead id="targets-head"></thead><tbody id="targets-body"></tbody></table>
+              <p class="text-xs text-slate-500 mt-3">Pipeline coverage is checked against the quarter budget: quoted deals (steps 6 and 7) should be at least 3 times what is still to be invoiced in the quarter.</p>
+            </div>
+          </section>
+
+          <section data-section="ratios" class="space-y-4">
+            <h3 class="text-lg font-semibold">Ratio overrides</h3>
+            <div class="bg-white rounded-xl border border-slate-200 p-4 overflow-x-auto">
+              <p class="text-sm text-slate-600 mb-3">Leave blank to use the measured ratio. Fill in only when one big deal or an odd month distorts a rep's numbers.</p>
+              <table class="text-sm num">
+                <thead class="text-left text-slate-500"><tr><th class="pr-6 py-1">Rep</th><th class="pr-6">Average deal (R)</th><th class="pr-6">Win rate (%)</th><th class="pr-6">Meetings per quote</th></tr></thead>
+                <tbody id="overrides-body"></tbody>
+              </table>
+            </div>
+          </section>
+
+          <section data-section="people" class="space-y-4">
+            <h3 class="text-lg font-semibold">Who can sign in</h3>
+            <div class="bg-white rounded-xl border border-slate-200 p-4 overflow-x-auto">
+              <p class="text-sm text-slate-600 mb-3">CRM users appear here automatically. Add anyone else as Team view or Sales Manager. Set a password, then tell the person their password yourself.</p>
+              <table class="text-sm w-full">
+                <thead class="text-left text-slate-500 border-b"><tr><th class="py-2 pr-3">Name</th><th class="pr-3">Email</th><th class="pr-3">Access</th><th class="pr-3">Last signed in</th><th></th></tr></thead>
+                <tbody id="access-body"></tbody>
+              </table>
+              <form id="access-form" class="flex flex-wrap gap-2 mt-4 text-sm">
+                <input id="access-name" required placeholder="Name" class="border border-slate-300 rounded-lg px-2 py-1.5" />
+                <input id="access-email" type="email" required placeholder="Email" class="border border-slate-300 rounded-lg px-2 py-1.5 w-64" />
+                <select id="access-role" class="border border-slate-300 rounded-lg px-2 py-1.5"><option value="viewer">Team view</option><option value="manager">Sales Manager</option></select>
+                <button class="bg-plum hover:bg-plum-dark text-white font-semibold rounded-lg px-3 py-1.5">Add person</button>
+              </form>
+            </div>
+          </section>
+
+          <section data-section="data" class="space-y-4">
+            <h3 class="text-lg font-semibold">Data</h3>
+            <div class="bg-white rounded-xl border border-slate-200 p-4 space-y-2">
+              <div class="font-semibold text-sm">Deals from the CRM</div>
+              <p id="data-crm" class="text-sm text-slate-600"></p>
+              <div class="flex gap-3 items-center">
+                <button id="sync-now" class="bg-plum hover:bg-plum-dark text-white text-sm font-semibold rounded-lg px-4 py-2">Refresh deals now</button>
+                <span id="sync-msg" class="text-sm text-slate-600"></span>
+              </div>
+            </div>
+            <div class="bg-white rounded-xl border border-slate-200 p-4 space-y-3">
+              <div class="font-semibold text-sm">Invoices</div>
+              <p id="data-inv" class="text-sm text-slate-600"></p>
+              <p class="text-xs text-slate-500">Upload the accounts "Receivable Invoice Summary" grouped by sales person (.xlsx). Invoices already loaded are updated, new ones are added. Amounts are taken excl VAT (Net).</p>
+              <div class="flex gap-3 items-center">
+                <label class="bg-plum hover:bg-plum-dark text-white text-sm font-semibold rounded-lg px-4 py-2 cursor-pointer">Upload invoice file<input id="inv-file" type="file" accept=".xlsx,.xls" class="hidden" /></label>
+                <span id="inv-msg" class="text-sm text-slate-600"></span>
+              </div>
+              <div class="pt-2">
+                <div class="text-sm font-semibold mb-1">Sales person codes in the invoice file</div>
+                <table class="text-sm"><thead class="text-left text-slate-500"><tr><th class="pr-6 py-1">Person</th><th class="pr-6">Code</th><th class="pr-6 text-right">Invoiced this year</th></tr></thead><tbody id="codes-body"></tbody></table>
+                <form id="seller-form" class="flex flex-wrap gap-2 mt-3 text-sm">
+                  <input id="seller-name" required placeholder="Name (not a CRM user)" class="border border-slate-300 rounded-lg px-2 py-1.5" />
+                  <input id="seller-code" required placeholder="Code e.g. CS" class="border border-slate-300 rounded-lg px-2 py-1.5 w-32 uppercase" />
+                  <button class="border border-plum text-plum hover:bg-plum-light font-semibold rounded-lg px-3 py-1.5">Add sales person</button>
+                </form>
+              </div>
+            </div>
+          </section>
         </div>
       </div>
     </main>
@@ -151,7 +219,7 @@
       </div>
       <div class="p-4 overflow-x-auto">
         <table class="w-full text-sm num">
-          <thead class="text-left text-slate-500 border-b"><tr><th class="py-2 pr-3">Deal</th><th class="pr-3">Client</th><th class="pr-3">Rep</th><th class="pr-3">Step</th><th class="pr-3 text-right">Value</th><th class="pr-3">Next action</th><th class="pr-3">Due</th><th></th></tr></thead>
+          <thead id="drill-head" class="text-left text-slate-500 border-b"></thead>
           <tbody id="drill-rows"></tbody>
         </table>
         <p id="drill-empty" hidden class="text-sm text-slate-500 py-6 text-center">No deals here.</p>
@@ -159,6 +227,7 @@
     </div>
   </div>
 
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <script type="module" src="/app.js"></script>
 </body>
 </html>
