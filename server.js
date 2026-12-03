@@ -421,6 +421,105 @@ app.post('/api/invoices/import', auth, managerOnly, async (req, res, next) => {
   } catch (e) { next(e); }
 });
 
+// ---------- yearly KPI plan: business target (manager), rep commitment, notes, quarter focus, sign-off
+const PLAN_RATIOS = ['avg_deal_zar', 'win_rate', 'meetings_per_quote', 'small_avg_deal_zar', 'small_win_rate', 'large_share'];
+function canSeeRep(req, rep) { return req.user.canSeeTeam || req.user.rep?.crm_user_id === rep; }
+function canEditRep(req, rep) { return req.user.isManager || req.user.rep?.crm_user_id === rep; }
+
+async function loadPlan(rep, year) {
+  const { data: plan } = await db.from('plans').select('*').eq('crm_user_id', rep).eq('year', year).maybeSingle();
+  const { data: months } = plan ? await db.from('plan_months').select('*').eq('plan_id', plan.id) : { data: [] };
+  return { plan, months: months || [] };
+}
+
+app.get('/api/plan', auth, async (req, res, next) => {
+  try {
+    const rep = String(req.query.rep || req.user.rep?.crm_user_id || '');
+    const year = Number(req.query.year) || new Date().getUTCFullYear() + 1;
+    if (!rep || !canSeeRep(req, rep)) return res.status(403).json({ error: 'Not your plan' });
+    const data = await loadAll();
+    const { plan, months } = await loadPlan(rep, year);
+    // Starting point for a new plan: current budgets and the ratios the dashboard uses today.
+    const { chooseRatios } = require('./lib/kpi');
+    const r = chooseRatios(data, [rep], new Date(Date.UTC(year, 0, 1)), data.overrides);
+    const current = Object.fromEntries(PLAN_RATIOS.map(k => [k, r[k].value]));
+    const budget = m => data.targets.filter(t => t.crm_user_id === rep && String(t.month).startsWith(`${year}-${String(m).padStart(2, '0')}`)).reduce((a, t) => a + Number(t.budget_zar), 0);
+    const repRow = data.reps.find(x => x.crm_user_id === rep);
+    res.json({
+      rep: { id: rep, name: repRow?.name || rep }, year, exists: !!plan,
+      ratios: { ...current, ...(plan?.ratios || {}) },
+      quarter_focus: plan?.quarter_focus || ['', '', '', ''],
+      months: Array.from({ length: 12 }, (_, k) => {
+        const row = months.find(x => x.month === k + 1);
+        return { month: k + 1, business_zar: Number(row?.business_zar ?? budget(k + 1)), committed_zar: Number(row?.committed_zar ?? budget(k + 1)), note: row?.note || '' };
+      }),
+      signed: { rep: plan?.rep_signed_at ? { at: plan.rep_signed_at, by: plan.rep_signed_by } : null, manager: plan?.manager_signed_at ? { at: plan.manager_signed_at, by: plan.manager_signed_by } : null },
+      can: { edit: canEditRep(req, rep), business: req.user.isManager, sign_rep: req.user.rep?.crm_user_id === rep, sign_manager: req.user.isManager },
+      updated: plan ? { at: plan.updated_at, by: plan.updated_by } : null,
+    });
+  } catch (e) { next(e); }
+});
+
+app.put('/api/plan', auth, async (req, res, next) => {
+  try {
+    const { rep, year, months = [], ratios = {}, quarter_focus } = req.body || {};
+    if (!rep || !canEditRep(req, rep)) return res.status(403).json({ error: 'Not your plan' });
+    const { plan: existing } = await loadPlan(rep, year);
+    if (existing?.rep_signed_at && existing?.manager_signed_at) return res.status(400).json({ error: 'This plan is agreed and locked. The Sales Manager can reopen it.' });
+    const cleanRatios = Object.fromEntries(PLAN_RATIOS.filter(k => Number(ratios[k]) > 0).map(k => [k, Number(ratios[k])]));
+    const row = { crm_user_id: rep, year: Number(year), ratios: cleanRatios, updated_at: new Date().toISOString(), updated_by: req.user.email,
+      rep_signed_at: null, rep_signed_by: null, manager_signed_at: null, manager_signed_by: null }; // any change needs fresh sign-off
+    if (Array.isArray(quarter_focus)) row.quarter_focus = quarter_focus.slice(0, 4).map(x => String(x || '').slice(0, 300));
+    const { data: plan, error } = await db.from('plans').upsert(row, { onConflict: 'crm_user_id,year' }).select().single();
+    if (error) throw error;
+    const { months: old } = await loadPlan(rep, year);
+    const rows = months.filter(m => m.month >= 1 && m.month <= 12).map(m => {
+      const prev = old.find(x => x.month === m.month);
+      return { plan_id: plan.id, month: m.month,
+        business_zar: req.user.isManager ? Number(m.business_zar) || 0 : Number(prev?.business_zar ?? m.business_zar) || 0,
+        committed_zar: Number(m.committed_zar) || 0, note: String(m.note || '').slice(0, 300) };
+    });
+    if (rows.length) { const { error: e2 } = await db.from('plan_months').upsert(rows, { onConflict: 'plan_id,month' }); if (e2) throw e2; }
+    res.json({ ok: true });
+  } catch (e) { next(e); }
+});
+
+app.post('/api/plan/sign', auth, async (req, res, next) => {
+  try {
+    const { rep, year, as } = req.body || {};
+    const { plan, months } = await loadPlan(rep, year);
+    if (!plan) return res.status(400).json({ error: 'Save the plan first' });
+    const patch = {};
+    if (as === 'rep' && req.user.rep?.crm_user_id === rep) Object.assign(patch, { rep_signed_at: new Date().toISOString(), rep_signed_by: req.user.email });
+    else if (as === 'manager' && req.user.isManager) Object.assign(patch, { manager_signed_at: new Date().toISOString(), manager_signed_by: req.user.email });
+    else return res.status(403).json({ error: 'You cannot sign this as ' + as });
+    const { data: signed, error } = await db.from('plans').update(patch).eq('id', plan.id).select().single();
+    if (error) throw error;
+    // Both signed: the agreed commitment becomes the rep's budget and the plan's ratios become their ratios.
+    if (signed.rep_signed_at && signed.manager_signed_at) {
+      const t = months.map(m => ({ crm_user_id: rep, month: `${year}-${String(m.month).padStart(2, '0')}-01`, budget_zar: Number(m.committed_zar) || 0,
+        note: m.note || null, updated_by: req.user.email, updated_at: new Date().toISOString() }));
+      if (t.length) await db.from('targets').upsert(t, { onConflict: 'crm_user_id,month' });
+      for (const [ratio, value] of Object.entries(signed.ratios || {})) {
+        await db.from('ratio_overrides').delete().eq('crm_user_id', rep).eq('ratio', ratio);
+        await db.from('ratio_overrides').insert({ crm_user_id: rep, ratio, value, note: `Agreed ${year} plan`, set_by: req.user.email });
+      }
+      bust();
+    }
+    res.json({ ok: true, locked: !!(signed.rep_signed_at && signed.manager_signed_at) });
+  } catch (e) { next(e); }
+});
+
+app.post('/api/plan/reopen', auth, managerOnly, async (req, res, next) => {
+  try {
+    const { rep, year } = req.body || {};
+    const { error } = await db.from('plans').update({ rep_signed_at: null, rep_signed_by: null, manager_signed_at: null, manager_signed_by: null, updated_at: new Date().toISOString(), updated_by: req.user.email })
+      .eq('crm_user_id', rep).eq('year', year);
+    if (error) throw error;
+    res.json({ ok: true });
+  } catch (e) { next(e); }
+});
+
 app.post('/api/sync', auth, managerOnly, async (req, res, next) => {
   try { const r = await syncAll(db); bust(); res.json(r); } catch (e) { next(e); }
 });

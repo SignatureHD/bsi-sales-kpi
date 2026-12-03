@@ -24,6 +24,7 @@
   <style>
     [hidden] { display: none !important; }
     .num { font-variant-numeric: tabular-nums; }
+    @media print { header, #detail-toggle, .print\:hidden { display: none !important; } body { background: #fff; } input, textarea { border: none !important; } }
   </style>
 </head>
 <body class="bg-mist/40 text-slate-800 font-sans min-h-screen">
@@ -158,6 +159,30 @@
         </div>
 
         </div>
+      </div>
+
+      <!-- Yearly KPI plan -->
+      <div id="view-plan" hidden class="space-y-5">
+        <div class="flex flex-wrap items-center gap-3">
+          <h2 class="text-xl font-bold mr-auto" id="plan-title">KPI plan</h2>
+          <select id="plan-rep" class="border border-slate-300 rounded-lg px-2 py-1.5 text-sm bg-white"></select>
+          <label class="text-sm">Year <input id="plan-year" type="number" class="border border-slate-300 rounded-lg px-2 py-1 w-24 ml-1" /></label>
+          <button id="plan-print" class="text-sm border border-slate-300 rounded-lg px-3 py-1.5 hover:bg-slate-50 print:hidden">Print / PDF</button>
+        </div>
+        <div id="plan-status"></div>
+        <div id="plan-summary" class="grid gap-3 sm:grid-cols-4"></div>
+        <div class="bg-white rounded-xl border border-slate-200 p-4 overflow-x-auto">
+          <table class="w-full text-sm num"><thead id="plan-head"></thead><tbody id="plan-body"></tbody></table>
+        </div>
+        <div class="bg-white rounded-xl border border-slate-200 p-4">
+          <h3 class="font-semibold mb-1">How I'll get there (my ratios)</h3>
+          <div id="plan-ratios" class="grid gap-3 sm:grid-cols-3 lg:grid-cols-6 text-sm"></div>
+        </div>
+        <div class="flex flex-wrap gap-3 items-center print:hidden">
+          <button id="plan-save" class="bg-plum hover:bg-plum-dark text-white text-sm font-semibold rounded-lg px-4 py-2">Save plan</button>
+          <span id="plan-msg" class="text-sm text-slate-600"></span>
+        </div>
+        <div id="plan-sign" class="bg-white rounded-xl border border-slate-200 p-4"></div>
       </div>
 
       <!-- Settings (Sales Manager) -->

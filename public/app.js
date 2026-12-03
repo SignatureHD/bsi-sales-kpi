@@ -54,6 +54,7 @@ function renderTabs() {
   const tabs = [];
   if (me.crmUserId) tabs.push(['me', 'My figures']);
   if (me.canSeeTeam) tabs.push(['team', 'Team']);
+  if (me.crmUserId || me.canSeeTeam) tabs.push(['plan', 'Plan']);
   $('tabs').innerHTML = tabs.map(([k, label]) =>
     `<button data-tab="${k}" class="px-3 py-1.5 rounded-md ${state.view === k ? 'bg-white shadow text-plum font-semibold' : 'text-slate-600'}">${label}</button>`).join('');
   $('tabs').querySelectorAll('button').forEach(b => b.onclick = () => { state.view = b.dataset.tab; refresh(); });
@@ -67,10 +68,12 @@ function scope() { return state.view === 'team' ? (state.rep || 'team') : 'me'; 
 async function refresh() {
   showError('');
   renderTabs();
-  $('view-kpis').hidden = state.view === 'settings';
+  $('view-kpis').hidden = state.view === 'settings' || state.view === 'plan';
   $('view-settings').hidden = state.view !== 'settings';
+  $('view-plan').hidden = state.view !== 'plan';
   try {
     if (state.view === 'settings') return await renderSettings();
+    if (state.view === 'plan') return await renderPlan();
     const [k, t, x] = await Promise.all([
       api(`/api/kpis?scope=${encodeURIComponent(scope())}&month=${state.month}`),
       api(`/api/trend?scope=${encodeURIComponent(scope())}&month=${state.month}`),
@@ -361,6 +364,102 @@ function renderExpected(x) {
       <td class="pr-3 whitespace-nowrap">${short(a.start)} – ${short(a.end)}</td>
       <td class="pr-3 text-right">${rand(a.this_year)}</td><td class="pr-3 text-right">${rand(a.later)}</td></tr>`).join('');
 }
+
+// ---------- yearly KPI plan
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+function needsFor(budget, r) {
+  const share = Math.min(1, Math.max(0, r.large_share));
+  const dealsL = budget * share / r.avg_deal_zar, dealsS = budget * (1 - share) / r.small_avg_deal_zar;
+  const proposals = dealsL / r.win_rate, small = dealsS / r.small_win_rate;
+  return { proposals, small, meetings: proposals * r.meetings_per_quote, deals: dealsL + dealsS };
+}
+let plan = null;
+async function renderPlan() {
+  if (!$('plan-rep').options.length) {
+    const reps = me.canSeeTeam ? me.reps : [{ id: me.crmUserId, name: me.name }];
+    $('plan-rep').innerHTML = reps.map(r => `<option value="${esc(r.id)}">${esc(r.name)}</option>`).join('');
+    $('plan-rep').value = me.crmUserId && reps.some(r => r.id === me.crmUserId) ? me.crmUserId : reps[0]?.id;
+    $('plan-rep').hidden = reps.length < 2;
+    $('plan-year').value = new Date().getUTCFullYear() + (new Date().getUTCMonth() >= 9 ? 1 : 0);
+  }
+  plan = await api(`/api/plan?rep=${encodeURIComponent($('plan-rep').value)}&year=${$('plan-year').value}`);
+  drawPlan();
+}
+function drawPlan() {
+  const p = plan, locked = !!(p.signed.rep && p.signed.manager), canEdit = p.can.edit && !locked;
+  $('plan-title').textContent = `KPI plan ${p.year}: ${p.rep.name}`;
+  const inp = (attrs, value, editable, w = 'w-28') => editable
+    ? `<input ${attrs} value="${esc(value)}" class="${w} border border-slate-300 rounded px-2 py-1 text-right" />`
+    : `<span>${esc(value)}</span>`;
+  $('plan-head').innerHTML = `<tr class="text-left text-slate-500 border-b"><th class="py-2 pr-3">Month</th><th class="pr-3 text-right">Business needs (R)</th><th class="pr-3 text-right">I commit to (R)</th><th class="pr-3">Note</th><th class="pr-3 text-right">Meetings</th><th class="pr-3 text-right">Proposals</th><th class="pr-3 text-right">Small quotes</th></tr>`;
+  const r = p.ratios;
+  const rows = [];
+  for (let q = 0; q < 4; q++) {
+    for (let k = q * 3; k < q * 3 + 3; k++) {
+      const m = p.months[k], n = needsFor(m.committed_zar, r);
+      rows.push(`<tr class="border-b border-slate-100"><td class="py-1.5 pr-3">${MONTHS[k]}</td>
+        <td class="pr-3 text-right">${inp(`data-k="${k}" data-f="business_zar"`, fmtRand(m.business_zar), canEdit && p.can.business)}</td>
+        <td class="pr-3 text-right">${inp(`data-k="${k}" data-f="committed_zar"`, fmtRand(m.committed_zar), canEdit)}</td>
+        <td class="pr-3">${canEdit ? `<input data-k="${k}" data-f="note" value="${esc(m.note)}" placeholder="e.g. WSP/ATR season" class="w-full min-w-[12rem] border border-slate-300 rounded px-2 py-1" />` : esc(m.note)}</td>
+        <td class="pr-3 text-right">${Math.ceil(n.meetings)}</td><td class="pr-3 text-right">${Math.ceil(n.proposals)}</td><td class="pr-3 text-right">${Math.ceil(n.small)}</td></tr>`);
+    }
+    const qm = p.months.slice(q * 3, q * 3 + 3), qb = qm.reduce((a, m) => a + m.business_zar, 0), qc = qm.reduce((a, m) => a + m.committed_zar, 0), qn = needsFor(qc, r);
+    rows.push(`<tr class="bg-slate-50 font-semibold border-b"><td class="py-2 pr-3">Q${q + 1}</td><td class="pr-3 text-right">${rand(qb)}</td><td class="pr-3 text-right">${rand(qc)}</td>
+      <td class="pr-3 font-normal">${canEdit ? `<input data-q="${q}" value="${esc(p.quarter_focus[q] || '')}" placeholder="Quarter focus, e.g. build pipeline" class="w-full min-w-[12rem] border border-slate-300 rounded px-2 py-1" />` : `<i>${esc(p.quarter_focus[q] || '')}</i>`}</td>
+      <td class="pr-3 text-right">${Math.ceil(qn.meetings)}</td><td class="pr-3 text-right">${Math.ceil(qn.proposals)}</td><td class="pr-3 text-right">${Math.ceil(qn.small)}</td></tr>`);
+  }
+  $('plan-body').innerHTML = rows.join('');
+  const tb = p.months.reduce((a, m) => a + m.business_zar, 0), tc = p.months.reduce((a, m) => a + m.committed_zar, 0), tn = needsFor(tc, r);
+  $('plan-summary').innerHTML = [
+    stat('Business needs', rand(tb), `${p.year}`),
+    stat('I commit to', rand(tc), tb ? pct(tc / tb) + ' of what the business needs' : ''),
+    stat('Gap for the team to solve', rand(Math.max(0, tb - tc)), tb > tc ? 'Discuss: product, support, new clients' : 'No gap', tb <= tc),
+    stat('Activity for the year', `${Math.ceil(tn.meetings)} meetings`, `${Math.ceil(tn.proposals)} proposals · ${Math.ceil(tn.small)} small quotes`),
+  ].join('');
+  const RF = [['avg_deal_zar', 'Average proposal (R)', 1], ['win_rate', 'Proposals I win (%)', 100], ['meetings_per_quote', 'Meetings per proposal', 1],
+    ['small_avg_deal_zar', 'Average small quote (R)', 1], ['small_win_rate', 'Small quotes I win (%)', 100], ['large_share', 'Share from proposals (%)', 100]];
+  $('plan-ratios').innerHTML = RF.map(([k, label, mul]) => `<label class="block"><span class="text-xs text-slate-500">${label}</span>
+    ${canEdit ? `<input data-r="${k}" data-mul="${mul}" value="${Math.round(r[k] * mul * 100) / 100}" class="block w-full border border-slate-300 rounded px-2 py-1 text-right" />` : `<div class="font-semibold num">${Math.round(r[k] * mul * 100) / 100}</div>`}</label>`).join('');
+
+  const st = locked ? ['Agreed and locked', 'bg-green-50 border-green-500 text-green-800'] : (p.signed.rep || p.signed.manager) ? ['Waiting for the second sign-off', 'bg-orange-50 border-orange-400 text-orange-800'] : [p.exists ? 'Draft: not signed' : 'New plan: not saved yet', 'bg-slate-50 border-slate-300 text-slate-700'];
+  $('plan-status').innerHTML = `<div class="rounded-lg border-l-4 px-4 py-2 text-sm ${st[1]}">${st[0]}${p.updated ? ` · last changed ${new Date(p.updated.at).toLocaleString('en-ZA')} by ${esc(p.updated.by)}` : ''}</div>`;
+  $('plan-save').hidden = !canEdit;
+  const sig = (who, s, can, as) => `<div class="flex-1 min-w-[14rem] rounded-lg border p-3">
+    <div class="text-xs text-slate-500">${who}</div>
+    ${s ? `<div class="font-semibold text-green-700">Signed by ${esc(s.by)}</div><div class="text-xs text-slate-500">${new Date(s.at).toLocaleString('en-ZA')}</div>`
+      : can && p.exists ? `<button data-sign="${as}" class="mt-1 bg-plum hover:bg-plum-dark text-white text-sm font-semibold rounded-lg px-3 py-1.5 print:hidden">I agree to this plan</button>` : '<div class="text-slate-400">Not signed</div>'}</div>`;
+  $('plan-sign').innerHTML = `<h3 class="font-semibold mb-2">Sign-off</h3>
+    <p class="text-sm text-slate-600 mb-3">When both sign, the plan is locked. "I commit to" becomes the monthly budget on the dashboard, and these ratios set the activity needed. Any change after a signature needs both to sign again.</p>
+    <div class="flex flex-wrap gap-3">${sig('Sales rep', p.signed.rep, p.can.sign_rep, 'rep')}${sig('Sales Manager', p.signed.manager, p.can.sign_manager, 'manager')}</div>
+    ${locked && p.can.sign_manager ? '<button id="plan-reopen" class="mt-3 text-sm text-slate-500 hover:text-red-700 print:hidden">Reopen plan for changes</button>' : ''}`;
+
+  // live editing
+  document.querySelectorAll('#plan-body input[data-k]').forEach(i => {
+    i.oninput = () => { const m = p.months[+i.dataset.k]; m[i.dataset.f] = i.dataset.f === 'note' ? i.value : parseRand(i.value); };
+    if (i.dataset.f !== 'note') { i.onchange = () => drawPlan(); i.onkeydown = e => { if (e.key === 'Enter') i.blur(); }; }
+  });
+  document.querySelectorAll('#plan-body input[data-q]').forEach(i => i.oninput = () => { p.quarter_focus[+i.dataset.q] = i.value; });
+  document.querySelectorAll('#plan-ratios input').forEach(i => i.onchange = () => { const v = Number(i.value.replace(/[^\d.]/g, '')); if (v > 0) { p.ratios[i.dataset.r] = v / Number(i.dataset.mul); drawPlan(); } });
+  document.querySelectorAll('[data-sign]').forEach(b => b.onclick = async () => {
+    if (!confirm('Sign this plan? You confirm you have discussed and agree to it.')) return;
+    try { await api('/api/plan/sign', { method: 'POST', body: JSON.stringify({ rep: p.rep.id, year: p.year, as: b.dataset.sign }) }); await renderPlan(); }
+    catch (e) { showError(e.message); }
+  });
+  if ($('plan-reopen')) $('plan-reopen').onclick = async () => {
+    if (!confirm('Reopen the plan? Both signatures will be cleared.')) return;
+    await api('/api/plan/reopen', { method: 'POST', body: JSON.stringify({ rep: p.rep.id, year: p.year }) }); await renderPlan();
+  };
+}
+$('plan-save').onclick = async () => {
+  $('plan-msg').textContent = 'Saving…';
+  try {
+    await api('/api/plan', { method: 'PUT', body: JSON.stringify({ rep: plan.rep.id, year: plan.year, months: plan.months, ratios: plan.ratios, quarter_focus: plan.quarter_focus }) });
+    $('plan-msg').textContent = 'Saved. Any earlier signatures were cleared.'; await renderPlan();
+  } catch (e) { $('plan-msg').textContent = e.message; }
+};
+$('plan-rep').onchange = () => renderPlan();
+$('plan-year').onchange = () => renderPlan();
+$('plan-print').onclick = () => window.print();
 
 // ---------- drill-down
 async function openDrill(metric, title, month = state.month) {
