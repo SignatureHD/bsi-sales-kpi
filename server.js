@@ -228,7 +228,7 @@ app.get('/api/drill', auth, async (req, res, next) => {
       const rn = Object.fromEntries(data.reps.map(r => [r.crm_user_id, r.name]));
       const loc = process.env.CRM_LOCATION_ID;
       return res.json(people.map(p => ({ ...p, kind: 'person', rep: rn[p.owner] || 'Unassigned',
-        url: p.contact_id ? `https://app.gohighlevel.com/v2/location/${loc}/contacts/detail/${p.contact_id}` : null })));
+        url: p.contact_id ? `${process.env.CRM_APP_URL || "https://login.signatureai.co.za"}/v2/location/${loc}/contacts/detail/${p.contact_id}` : null })));
     }
     const list = drill(data, { owners: owners(req, req.query.scope || 'me'), month, metric: String(req.query.metric || ''), ...range });
     const repName = Object.fromEntries(data.reps.map(r => [r.crm_user_id, r.name]));
