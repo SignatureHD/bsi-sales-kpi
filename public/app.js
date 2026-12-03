@@ -12,7 +12,7 @@ const cfg = await fetch('/api/config').then(r => r.json());
 const sb = createClient(cfg.supabaseUrl, cfg.supabaseKey);
 let session = (await sb.auth.getSession()).data.session;
 let me = null;
-const state = { view: 'me', rep: '', month: new Date().toISOString().slice(0, 7), section: 'targets' };
+const state = { view: 'me', rep: '', month: new Date().toISOString().slice(0, 7), section: 'targets', actMode: 'week' };
 
 async function api(path, opts = {}) {
   const res = await fetch(path, {
@@ -162,20 +162,27 @@ function renderPipelineBlock(k) {
 }
 
 function renderActivityBlock(k) {
-  const m = k.measures;
-  const row = (label, value, target, metric, title) => {
+  const m = k.measures, w = k.week_view, week = state.actMode === 'week';
+  const row = (label, value, target, metric, title, last) => {
     const t = Math.ceil(target || 0), ok = !t || value >= t;
-    return `<div data-metric="${metric}" data-title="${esc(title || label)}" role="button" tabindex="0" class="flex items-center justify-between py-2 border-b last:border-0 cursor-pointer hover:bg-slate-50 -mx-2 px-2 rounded">
-      <span>${label}</span><span class="font-bold num ${ok ? 'text-green-700' : 'text-orange-600'}">${num(value)} <span class="font-normal text-slate-500">of ${num(t)} needed</span></span></div>`;
+    return `<div ${metric && !week ? `data-metric="${metric}" data-title="${esc(title || label)}" role="button" tabindex="0"` : ''} class="flex items-center justify-between py-2 border-b last:border-0 ${metric && !week ? 'cursor-pointer hover:bg-slate-50' : ''} -mx-2 px-2 rounded">
+      <span>${label}${last != null ? ` <span class="text-xs text-slate-400">last week ${num(last)}</span>` : ''}</span><span class="font-bold num ${ok ? 'text-green-700' : 'text-orange-600'}">${num(value)} <span class="font-normal text-slate-500">of ${num(t)} needed</span></span></div>`;
   };
   const stale = k.warnings.stale;
+  const tab = (mode, label) => `<button data-act="${mode}" class="px-2.5 py-1 rounded-md text-xs ${state.actMode === mode ? 'bg-white shadow text-plum font-semibold' : 'text-slate-600'}">${label}</button>`;
+  const from = new Date(w.start).toLocaleDateString('en-ZA', { day: 'numeric', month: 'short' });
   $('activity-block').innerHTML = `
-    <div class="text-sm text-slate-600 mb-2">Doing the work: this month</div>
-    ${row('Decision-maker meetings', m.meetings.value, m.meetings.target, 'meetings')}
-    ${row('Proposals sent (R100k+)', m.proposals.value, m.proposals.target, 'quotes', 'Quotes sent this month')}
-    ${row('Small quotes sent', m.small_quotes.value, m.small_quotes.target, 'quotes', 'Quotes sent this month')}
+    <div class="flex items-center justify-between mb-2"><div class="text-sm text-slate-600">Doing the work: ${week ? `week from ${from}` : 'this month'}</div>
+      <div class="flex gap-1 bg-slate-100 rounded-lg p-0.5">${tab('week', 'This week')}${tab('month', 'This month')}</div></div>
+    ${week ? row('Decision-maker meetings', w.this.meetings, w.need.meetings, null, null, w.last.meetings)
+           + row('Proposals sent (R100k+)', w.this.proposals, w.need.proposals, null, null, w.last.proposals)
+           + row('Small quotes sent', w.this.small_quotes, w.need.small_quotes, null, null, w.last.small_quotes)
+      : row('Decision-maker meetings', m.meetings.value, m.meetings.target, 'meetings')
+      + row('Proposals sent (R100k+)', m.proposals.value, m.proposals.target, 'quotes', 'Quotes sent this month')
+      + row('Small quotes sent', m.small_quotes.value, m.small_quotes.target, 'quotes', 'Quotes sent this month')}
     <div data-metric="stale" data-title="Deals with no next step" role="button" tabindex="0" class="flex items-center justify-between py-2 cursor-pointer hover:bg-slate-50 -mx-2 px-2 rounded">
       <span>Deals with no next step</span><span class="font-bold num ${stale ? 'text-red-700' : 'text-green-700'}">${num(stale)}${stale ? ' <span class="font-normal">fix today</span>' : ''}</span></div>`;
+  $('activity-block').querySelectorAll('[data-act]').forEach(b => b.onclick = () => { state.actMode = b.dataset.act; renderActivityBlock(k); bindMetrics(); });
 }
 
 function renderGap(k) {
@@ -270,10 +277,7 @@ function renderKpis(k) {
     $('team-rows').querySelectorAll('[data-rep]').forEach(b => b.onclick = () => { state.view = 'team'; state.rep = b.dataset.rep; $('rep-pick').value = state.rep; refresh(); });
   }
 
-  document.querySelectorAll('[data-metric]').forEach(el => {
-    const go = () => openDrill(el.dataset.metric, el.dataset.title);
-    el.onclick = go; el.onkeydown = e => { if (e.key === 'Enter') go(); };
-  });
+  bindMetrics();
 }
 
 // ---------- sales trend
@@ -556,6 +560,13 @@ $('rv-save').onclick = async () => {
 $('rv-rep').onchange = () => renderReview();
 $('rv-month').onchange = () => renderReview();
 $('rv-print').onclick = () => window.print();
+
+function bindMetrics() {
+  document.querySelectorAll('[data-metric]').forEach(el => {
+    const go = () => openDrill(el.dataset.metric, el.dataset.title);
+    el.onclick = go; el.onkeydown = e => { if (e.key === 'Enter') go(); };
+  });
+}
 
 // ---------- drill-down
 async function openDrill(metric, title, month = state.month) {
