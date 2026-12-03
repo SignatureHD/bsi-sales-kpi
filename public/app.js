@@ -182,17 +182,46 @@ async function renderTargets() {
   const t = await api(`/api/targets?year=${year}`);
   const months = Array.from({ length: 12 }, (_, i) => `${year}-${String(i + 1).padStart(2, '0')}`);
   const short = m => new Date(`${m}-01T00:00:00Z`).toLocaleString('en-ZA', { month: 'short', timeZone: 'UTC' });
-  $('targets-head').innerHTML = `<tr class="text-left text-slate-500"><th class="pr-3 py-1">Rep</th>${months.map(m => `<th class="px-1">${short(m)}</th>`).join('')}<th class="px-1 text-right">Year</th></tr>`;
-  const val = (rep, m) => t.targets.find(x => x.crm_user_id === rep && String(x.month).startsWith(m))?.budget_zar ?? '';
-  $('targets-body').innerHTML = t.reps.map(r => `
-    <tr><td class="pr-3 py-1 whitespace-nowrap">${esc(r.name)}</td>
-      ${months.map(m => `<td class="px-1"><input data-rep="${esc(r.id)}" data-month="${m}" value="${val(r.id, m)}" inputmode="numeric" class="w-24 border border-slate-300 rounded px-1.5 py-1 text-right" /></td>`).join('')}
-      <td class="px-1 text-right font-semibold">${rand(months.reduce((a, m) => a + (Number(val(r.id, m)) || 0), 0))}</td></tr>`).join('');
-  $('targets-body').querySelectorAll('input').forEach(inp => inp.onchange = async () => {
-    try {
-      await api('/api/targets', { method: 'PUT', body: JSON.stringify({ crm_user_id: inp.dataset.rep, month: inp.dataset.month, budget_zar: Number(inp.value.replace(/[^\d.]/g, '')) || 0 }) });
-      inp.classList.add('bg-green-50'); setTimeout(() => inp.classList.remove('bg-green-50'), 800);
-    } catch (e) { showError(e.message); }
+  // Months run down the page, reps across, so each box has room for a full rand amount.
+  const long = m => new Date(`${m}-01T00:00:00Z`).toLocaleString('en-ZA', { month: 'long', timeZone: 'UTC' });
+  const parse = s => Number(String(s).replace(/[^\d.]/g, '')) || 0;
+  const fmt = v => v ? Math.round(v).toLocaleString('en-ZA') : '';
+  const store = {};
+  t.targets.forEach(x => { store[`${x.crm_user_id}|${String(x.month).slice(0, 7)}`] = Number(x.budget_zar) || 0; });
+  const get = (rep, m) => store[`${rep}|${m}`] || 0;
+
+  $('targets-head').innerHTML = `<tr class="text-left text-slate-500 border-b">
+    <th class="pr-4 py-2">Month</th>${t.reps.map(r => `<th class="px-2 py-2 text-right whitespace-nowrap">${esc(r.name)}</th>`).join('')}
+    <th class="px-2 py-2 text-right">Team</th></tr>`;
+  $('targets-body').innerHTML = months.map(m => `
+    <tr class="border-b border-slate-100">
+      <td class="pr-4 py-1.5 whitespace-nowrap">${long(m)}</td>
+      ${t.reps.map(r => `<td class="px-2 py-1.5"><div class="flex items-center gap-1"><span class="text-slate-400">R</span>
+        <input data-rep="${esc(r.id)}" data-month="${m}" value="${fmt(get(r.id, m))}" inputmode="numeric" placeholder="0"
+          class="w-36 border border-slate-300 rounded px-2 py-1.5 text-right focus:outline-none focus:ring-2 focus:ring-plum" /></div></td>`).join('')}
+      <td class="px-2 py-1.5 text-right font-semibold" data-total-month="${m}"></td></tr>`).join('') + `
+    <tr class="bg-slate-50 font-semibold"><td class="pr-4 py-2">Year ${year}</td>
+      ${t.reps.map(r => `<td class="px-2 py-2 text-right" data-total-rep="${esc(r.id)}"></td>`).join('')}
+      <td class="px-2 py-2 text-right" data-total-all></td></tr>`;
+
+  const totals = () => {
+    months.forEach(m => { $('targets-body').querySelector(`[data-total-month="${m}"]`).textContent = rand(t.reps.reduce((a, r) => a + get(r.id, m), 0)); });
+    t.reps.forEach(r => { $('targets-body').querySelector(`[data-total-rep="${CSS.escape(r.id)}"]`).textContent = rand(months.reduce((a, m) => a + get(r.id, m), 0)); });
+    $('targets-body').querySelector('[data-total-all]').textContent = rand(t.reps.reduce((a, r) => a + months.reduce((b, m) => b + get(r.id, m), 0), 0));
+  };
+  totals();
+
+  $('targets-body').querySelectorAll('input').forEach(inp => {
+    const key = `${inp.dataset.rep}|${inp.dataset.month}`;
+    inp.oninput = () => { store[key] = parse(inp.value); totals(); };       // totals update as you type
+    inp.onchange = async () => {                                             // saves when you leave the box
+      store[key] = parse(inp.value); inp.value = fmt(store[key]); totals();
+      try {
+        await api('/api/targets', { method: 'PUT', body: JSON.stringify({ crm_user_id: inp.dataset.rep, month: inp.dataset.month, budget_zar: store[key] }) });
+        inp.classList.add('bg-green-50', 'border-green-500'); setTimeout(() => inp.classList.remove('bg-green-50', 'border-green-500'), 900);
+      } catch (e) { inp.classList.add('border-red-500'); showError(e.message); }
+    };
+    inp.onkeydown = e => { if (e.key === 'Enter') inp.blur(); };
   });
 
   const ov = (rep, ratio) => t.overrides.find(o => o.crm_user_id === rep && o.ratio === ratio)?.value ?? '';
