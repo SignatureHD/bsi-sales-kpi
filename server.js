@@ -267,7 +267,7 @@ app.put('/api/targets/bulk', auth, managerOnly, async (req, res, next) => {
 app.put('/api/overrides', auth, managerOnly, async (req, res, next) => {
   try {
     const { crm_user_id = null, ratio, value } = req.body || {};
-    if (!['avg_deal_zar', 'win_rate', 'meetings_per_quote'].includes(ratio)) return res.status(400).json({ error: 'Unknown ratio' });
+    if (!['avg_deal_zar', 'win_rate', 'meetings_per_quote', 'small_avg_deal_zar', 'small_win_rate', 'large_share'].includes(ratio)) return res.status(400).json({ error: 'Unknown ratio' });
     let q = db.from('ratio_overrides').delete().eq('ratio', ratio);
     q = crm_user_id ? q.eq('crm_user_id', crm_user_id) : q.is('crm_user_id', null);
     await q;

@@ -119,28 +119,93 @@ function renderMonthStrip(k) {
     ${v.office_sales > 1 ? `<div class="text-xs text-slate-500 mt-3">Plus ${rand(v.office_sales)} office sales (no budget).</div>` : ''}`;
 }
 
-function renderPipelineStrip(k) {
-  const v = k.pipeline_view;
-  const cov = v.coverage == null ? '–' : num(v.coverage, 1) + '×';
-  const covTone = v.coverage == null ? '' : v.coverage >= v.coverage_target ? 'text-green-700' : 'text-orange-600';
-  const item = (label, value, sub, metric, title, tone = '') => `<div ${metric ? `data-metric="${metric}" data-title="${esc(title || label)}" role="button" tabindex="0" class="cursor-pointer rounded-lg p-2 -m-2 hover:bg-slate-50"` : ''}>
-    <div class="text-xs text-slate-500">${label}</div><div class="text-xl font-bold num ${tone}">${value}</div><div class="text-xs text-slate-500 num">${sub || ''}</div></div>`;
-  $('pipeline-strip').innerHTML = `
-    <div class="flex items-baseline justify-between mb-3"><h3 class="font-semibold">Pipeline today</h3>
-      <span class="text-xs text-slate-500">Value counts only from a real quote (steps 6–7). Earlier steps are counted, not valued.</span></div>
-    <div class="grid gap-4 grid-cols-2 md:grid-cols-6 text-sm">
-      ${item('Unqualified (steps 1–2)', `${v.unqualified} deals`, 'Discovery and prequalification', 'band:unqualified', 'Unqualified deals (steps 1–2)')}
-      ${item('Pipeline (steps 3–5)', `${v.pipeline} deals`, 'Qualified, no quote yet', 'band:pipeline', 'Pipeline deals (steps 3–5)')}
-      ${item('Forecast: real quotes (steps 6–7)', rand(v.forecast_value), `${v.forecast_count} quotes · weighted ${rand(v.weighted_value)}`, 'forecast', 'Quoted deals (steps 6–7)', 'text-plum')}
-      ${item('Quotes invoicing this month', rand(v.invoicing_this_month), 'If they sign, using billing terms')}
-      ${item(`Quotes invoicing in ${v.year}`, rand(v.invoicing_this_year), 'From this month to December')}
-      ${item(`Coverage ${v.quarter}`, cov, `Target ${v.coverage_target}×`, null, null, covTone)}
-    </div>`;
+// Pipeline verdict in rands. Rule of thumb: about 1 in 3 quotes signs, so for every R1 still
+// needed this quarter we want R3 in quotes that would invoice this quarter.
+function pipelineVerdict(k) {
+  const c = k.measures.coverage;
+  const stillNeed = c.remaining_budget_quarter_zar, have = c.forecast_quarter_zar || 0, want = stillNeed * c.target;
+  if (!c.budget_quarter_zar) return { status: 'none', stillNeed, have, want, short: 0 };
+  if (stillNeed <= 0) return { status: 'met', stillNeed: 0, have, want: 0, short: 0 };
+  const ratio = have / stillNeed;
+  return { status: ratio >= c.target ? 'good' : ratio >= 2 ? 'close' : 'behind', stillNeed, have, want, short: Math.max(0, want - have) };
 }
+const VERDICT = {
+  good: ['ON TRACK', 'border-green-500 bg-green-50', 'text-green-700', 'Keep it up.'],
+  met: ['QUARTER BUDGET MET', 'border-green-500 bg-green-50', 'text-green-700', 'Build next quarter\'s quotes now.'],
+  close: ['CLOSE', 'border-orange-400 bg-orange-50', 'text-orange-600', 'A little more needed.'],
+  behind: ['BEHIND', 'border-red-500 bg-red-50', 'text-red-700', 'Click to see what is needed.'],
+  none: ['NO BUDGET SET', 'border-slate-200 bg-white', 'text-slate-500', 'Set a budget under Settings.'],
+};
+
+function renderPipelineBlock(k) {
+  const v = pipelineVerdict(k), [label, box, tone, hint] = VERDICT[v.status];
+  const el = $('pipeline-block');
+  el.className = `rounded-xl border-2 p-5 cursor-pointer ${box}`;
+  el.innerHTML = `
+    <div class="flex items-baseline justify-between"><div class="text-sm text-slate-600">Pipeline: ${esc(k.quarter)}</div>
+      <div class="text-sm font-bold ${tone}">${label}</div></div>
+    ${v.status === 'met' || v.status === 'none' ? `<div class="text-2xl font-bold mt-2 ${tone}">${label === 'QUARTER BUDGET MET' ? 'Quarter budget met' : 'No budget set'}</div>` : `
+    <div class="text-2xl font-bold mt-2 num ${tone}">${v.short > 0 ? `Short ${rand(v.short)} in quotes` : `${rand(v.have - v.want)} ahead`}</div>
+    <div class="grid grid-cols-3 gap-3 mt-3 text-sm num">
+      <div><div class="text-xs text-slate-500">Still to invoice</div><div class="font-semibold">${rand(v.stillNeed)}</div></div>
+      <div><div class="text-xs text-slate-500">Quotes you should have</div><div class="font-semibold">${rand(v.want)}</div></div>
+      <div><div class="text-xs text-slate-500">Quotes you have</div><div class="font-semibold">${rand(v.have)}</div></div>
+    </div>`}
+    <div class="text-xs text-slate-500 mt-3">Quotes on the table: ${rand(k.pipeline_view.forecast_value)} (${k.pipeline_view.forecast_count}) · ${hint}</div>`;
+  el.onclick = () => openDetail('gap');
+  el.onkeydown = e => { if (e.key === 'Enter') openDetail('gap'); };
+}
+
+function renderActivityBlock(k) {
+  const m = k.measures;
+  const row = (label, value, target, metric, title) => {
+    const t = Math.ceil(target || 0), ok = !t || value >= t;
+    return `<div data-metric="${metric}" data-title="${esc(title || label)}" role="button" tabindex="0" class="flex items-center justify-between py-2 border-b last:border-0 cursor-pointer hover:bg-slate-50 -mx-2 px-2 rounded">
+      <span>${label}</span><span class="font-bold num ${ok ? 'text-green-700' : 'text-orange-600'}">${num(value)} <span class="font-normal text-slate-500">of ${num(t)} needed</span></span></div>`;
+  };
+  const stale = k.warnings.stale;
+  $('activity-block').innerHTML = `
+    <div class="text-sm text-slate-600 mb-2">Doing the work: this month</div>
+    ${row('Decision-maker meetings', m.meetings.value, m.meetings.target, 'meetings')}
+    ${row('Proposals sent (R100k+)', m.proposals.value, m.proposals.target, 'quotes', 'Quotes sent this month')}
+    ${row('Small quotes sent', m.small_quotes.value, m.small_quotes.target, 'quotes', 'Quotes sent this month')}
+    <div data-metric="stale" data-title="Deals with no next step" role="button" tabindex="0" class="flex items-center justify-between py-2 cursor-pointer hover:bg-slate-50 -mx-2 px-2 rounded">
+      <span>Deals with no next step</span><span class="font-bold num ${stale ? 'text-red-700' : 'text-green-700'}">${num(stale)}${stale ? ' <span class="font-normal">fix today</span>' : ''}</span></div>`;
+}
+
+function renderGap(k) {
+  const v = pipelineVerdict(k), r = k.ratios;
+  const avg = r.avg_deal_zar.value, mpq = r.meetings_per_quote.value;
+  const proposals = v.short > 0 ? Math.ceil(v.short / avg) : 0, meetings = Math.ceil(proposals * mpq);
+  $('gap').innerHTML = `
+    <h3 class="font-semibold mb-2">How to close the gap: ${esc(k.quarter)}</h3>
+    ${v.short > 0 ? `
+      <p class="text-sm">You are short <b>${rand(v.short)}</b> in quotes that would invoice this quarter.</p>
+      <p class="text-sm mt-1">That is about <b>${proposals} more proposal${proposals === 1 ? '' : 's'}</b> (average deal ${rand(avg)}),
+        from about <b>${meetings} decision-maker meeting${meetings === 1 ? '' : 's'}</b> (about ${num(mpq, 1)} meetings per proposal).</p>
+      <p class="text-sm mt-3 font-semibold">Deals that could become quotes (steps 3–5):</p>
+      <div id="gap-deals" class="text-sm mt-1 text-slate-500">Loading…</div>`
+    : `<p class="text-sm">${v.status === 'none' ? 'No budget set for this quarter.' : 'Nothing short this quarter. Keep building quotes for next quarter.'}</p>`}`;
+  if (v.short > 0) api(`/api/drill?scope=${encodeURIComponent(scope())}&month=${state.month}&metric=band:pipeline`).then(rows => {
+    $('gap-deals').innerHTML = rows.length ? rows.map(d => `<div class="py-1 border-b last:border-0 flex justify-between gap-3"><span>${esc(d.name)} <span class="text-slate-400">· step ${d.step} · ${esc(d.rep)}</span></span><a class="text-plum hover:underline whitespace-nowrap" target="_blank" rel="noopener" href="${esc(d.url)}">Open in CRM ›</a></div>`).join('')
+      : 'None yet. Find new opportunities: existing clients, referrals and calls.';
+  }).catch(e => { $('gap-deals').textContent = e.message; });
+}
+
+function openDetail(anchor) {
+  $('detail').hidden = false; $('detail-toggle').textContent = 'Less detail ▴';
+  if (anchor) $(anchor).scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+$('detail-toggle').onclick = () => {
+  const open = $('detail').hidden; $('detail').hidden = !open;
+  $('detail-toggle').textContent = open ? 'Less detail ▴' : 'More detail ▾';
+};
 
 function renderKpis(k) {
   renderMonthStrip(k);
-  renderPipelineStrip(k);
+  renderPipelineBlock(k);
+  renderActivityBlock(k);
+  renderGap(k);
   const m = k.measures;
   const label = state.view === 'team' ? (state.rep ? (me.reps.find(r => r.id === state.rep)?.name || 'Rep') : 'Team') : 'My figures';
   $('scope-title').textContent = label;
@@ -191,7 +256,7 @@ function renderKpis(k) {
         <td class="py-2 pr-3"><button data-rep="${esc(r.id)}" class="text-plum hover:underline">${esc(r.name)}</button></td>
         <td class="pr-3 text-right">${rand(r.measures.invoiced.value)}</td>
         <td class="pr-3 text-right">${rand(r.measures.invoiced.target)}</td>
-        <td class="pr-3 text-right">${r.measures.coverage.value == null ? '–' : num(r.measures.coverage.value, 1) + '×'}</td>
+        <td class="pr-3">${(() => { const v = pipelineVerdict(r); const c = { good: 'bg-green-600', met: 'bg-green-600', close: 'bg-orange-400', behind: 'bg-red-600', none: 'bg-slate-300' }[v.status]; return `<span class="inline-block w-2.5 h-2.5 rounded-full ${c} mr-1"></span>${v.short > 0 ? 'Short ' + rand(v.short) : VERDICT[v.status][0].toLowerCase()}`; })()}</td>
         <td class="pr-3 text-right">${num(r.measures.meetings.value)} / ${num(Math.ceil(r.measures.meetings.target || 0))}</td>
         <td class="pr-3 text-right">${num(r.measures.quotes.value)} / ${num(Math.ceil(r.measures.quotes.target || 0))}</td>
         <td class="pr-3 text-right">${pct(r.measures.win_rate.value)}</td>
@@ -433,14 +498,15 @@ $('target-year').onchange = () => renderSettings();
 async function renderRatios() {
   const t = await api(`/api/targets?year=${targetYear()}`);
   const ov = (rep, ratio) => t.overrides.find(o => o.crm_user_id === rep && o.ratio === ratio)?.value ?? '';
+  const PCT = ['win_rate', 'small_win_rate', 'large_share'];
+  const cols = [['avg_deal_zar', 'w-32'], ['win_rate', 'w-20'], ['meetings_per_quote', 'w-20'], ['small_avg_deal_zar', 'w-28'], ['small_win_rate', 'w-20'], ['large_share', 'w-20']];
+  const shown = (rep, ratio) => { const v = ov(rep, ratio); return v === '' ? '' : PCT.includes(ratio) ? Math.round(v * 100) : Math.round(v * 100) / 100; };
   $('overrides-body').innerHTML = t.reps.map(r => `
-    <tr><td class="pr-6 py-1.5 whitespace-nowrap">${esc(r.name)}</td>
-      <td class="pr-6"><input data-rep="${esc(r.id)}" data-ratio="avg_deal_zar" value="${ov(r.id, 'avg_deal_zar')}" class="w-36 border border-slate-300 rounded px-2 py-1.5 text-right" /></td>
-      <td class="pr-6"><input data-rep="${esc(r.id)}" data-ratio="win_rate" value="${ov(r.id, 'win_rate') === '' ? '' : Math.round(ov(r.id, 'win_rate') * 100)}" class="w-24 border border-slate-300 rounded px-2 py-1.5 text-right" /></td>
-      <td class="pr-6"><input data-rep="${esc(r.id)}" data-ratio="meetings_per_quote" value="${ov(r.id, 'meetings_per_quote')}" class="w-24 border border-slate-300 rounded px-2 py-1.5 text-right" /></td></tr>`).join('');
+    <tr><td class="pr-4 py-1.5 whitespace-nowrap">${esc(r.name)}</td>
+      ${cols.map(([ratio, w]) => `<td class="pr-4"><input data-rep="${esc(r.id)}" data-ratio="${ratio}" value="${shown(r.id, ratio)}" class="${w} border border-slate-300 rounded px-2 py-1.5 text-right" /></td>`).join('')}</tr>`).join('');
   $('overrides-body').querySelectorAll('input').forEach(inp => inp.onchange = async () => {
     const raw = inp.value.trim();
-    const value = raw === '' ? null : inp.dataset.ratio === 'win_rate' ? Number(raw) / 100 : Number(raw);
+    const value = raw === '' ? null : ['win_rate', 'small_win_rate', 'large_share'].includes(inp.dataset.ratio) ? Number(raw) / 100 : Number(raw.replace(/[^\d.]/g, ''));
     try {
       await api('/api/overrides', { method: 'PUT', body: JSON.stringify({ crm_user_id: inp.dataset.rep, ratio: inp.dataset.ratio, value }) });
       inp.classList.add('bg-green-50'); setTimeout(() => inp.classList.remove('bg-green-50'), 900);

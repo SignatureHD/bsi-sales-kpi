@@ -85,4 +85,12 @@ assert.deepStrictEqual(schedule({ value_zar: 50000, close_date: '2027-03-15', st
 const cov = compute({ ...data, opps: [{ id: 'x', owner_crm_user_id: A, status: 'open', stage_order: 6, value_zar: 1000000, billing_start: '2027-02-01', deposit_pct: 30, instalments: 12 }], history: [] }, { owners: [A], month: '2027-01', today });
 assert.ok(Math.abs(cov.measures.coverage.forecast_quarter_zar - (300000 + 2 * 700000 / 12)) < 0.01);
 
+// Proposals vs small quotes: R412 500 budget, 80% from proposals at R364k / 50%, small at R8 300 / 26%
+const { needsFor } = require('../lib/kpi');
+const rv = k => ({ value: k });
+const nd = needsFor(412500, { large_share: rv(0.8), avg_deal_zar: rv(364000), win_rate: rv(0.5), small_avg_deal_zar: rv(8300), small_win_rate: rv(0.26), meetings_per_quote: rv(2) });
+assert.ok(Math.abs(nd.proposals - (412500 * 0.8 / 364000 / 0.5)) < 1e-9);       // about 1.8 proposals
+assert.ok(Math.abs(nd.small_quotes - (412500 * 0.2 / 8300 / 0.26)) < 1e-9);    // about 38 small quotes
+assert.ok(Math.abs(nd.meetings - nd.proposals * 2) < 1e-9);
+
 console.log('All KPI tests passed');

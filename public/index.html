@@ -87,7 +87,18 @@
 
         <!-- How's my month -->
         <div id="month-strip" class="bg-white rounded-xl border-2 border-plum/30 p-5"></div>
-        <div id="pipeline-strip" class="bg-white rounded-xl border border-slate-200 p-5"></div>
+        <div class="grid gap-6 lg:grid-cols-2">
+          <div id="pipeline-block" role="button" tabindex="0" class="rounded-xl border-2 p-5 cursor-pointer"></div>
+          <div id="activity-block" class="bg-white rounded-xl border border-slate-200 p-5"></div>
+        </div>
+
+        <div class="text-center">
+          <button id="detail-toggle" class="text-sm font-semibold text-plum border border-plum/40 rounded-lg px-4 py-2 hover:bg-plum-light">More detail ▾</button>
+        </div>
+
+        <div id="detail" hidden class="space-y-6">
+        <!-- How to close the gap -->
+        <div id="gap" class="bg-white rounded-xl border border-slate-200 p-5"></div>
 
         <!-- The seven measures -->
         <div id="measures" class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4"></div>
@@ -99,7 +110,7 @@
         <div class="bg-white rounded-xl border border-slate-200 p-4 space-y-4">
           <div class="flex flex-wrap items-baseline justify-between gap-2">
             <h3 class="font-semibold">Sales trend <span id="trend-year" class="text-slate-400 font-normal"></span></h3>
-            <span class="text-xs text-slate-500">Invoiced excl VAT. Purple: reps (light when under budget). Grey: office sales with no budget. Line: budget. Dotted: last year.</span>
+            
           </div>
           <div id="trend-ytd" class="grid gap-3 sm:grid-cols-4"></div>
           <div class="h-64"><canvas id="trend-chart"></canvas></div>
@@ -116,7 +127,7 @@
         <div class="bg-white rounded-xl border border-slate-200 p-4 space-y-4">
           <div class="flex flex-wrap items-baseline justify-between gap-2">
             <h3 class="font-semibold">Expected invoicing <span id="exp-year" class="text-slate-400 font-normal"></span></h3>
-            <span class="text-xs text-slate-500">From signed deals and quotes (steps 6–7), using each deal's billing terms: deposit plus monthly instalments from Billing Start.</span>
+            
           </div>
           <div id="exp-stats" class="grid gap-3 sm:grid-cols-4"></div>
           <div class="h-64"><canvas id="exp-chart"></canvas></div>
@@ -130,7 +141,7 @@
         <div class="bg-white rounded-xl border border-slate-200 p-4">
           <div class="flex items-baseline justify-between mb-3">
             <h3 class="font-semibold">Open deals by step</h3>
-            <span class="text-xs text-slate-500">Percentage complete per step (Pipeline 3.0). Value only counts from step 6, when a quote is on the table.</span>
+            
           </div>
           <div id="funnel" class="space-y-1.5"></div>
         </div>
@@ -140,13 +151,13 @@
           <h3 class="font-semibold mb-3">By rep</h3>
           <table class="w-full text-sm num">
             <thead class="text-left text-slate-500 border-b">
-              <tr><th class="py-2 pr-3">Rep</th><th class="pr-3 text-right">Invoiced</th><th class="pr-3 text-right">Budget</th><th class="pr-3 text-right">Coverage</th><th class="pr-3 text-right">Meetings</th><th class="pr-3 text-right">Quotes</th><th class="pr-3 text-right">Win rate</th><th class="pr-3 text-right">No next step</th></tr>
+              <tr><th class="py-2 pr-3">Rep</th><th class="pr-3 text-right">Invoiced</th><th class="pr-3 text-right">Budget</th><th class="pr-3">Pipeline</th><th class="pr-3 text-right">Meetings</th><th class="pr-3 text-right">Quotes</th><th class="pr-3 text-right">Win rate</th><th class="pr-3 text-right">No next step</th></tr>
             </thead>
             <tbody id="team-rows"></tbody>
           </table>
         </div>
 
-        <p class="text-xs text-slate-500">How the targets work: you set a rand budget per rep per month. Deals needed = budget ÷ average deal. Quotes needed = deals ÷ win rate. Meetings needed = quotes × meetings per quote. Ratios use each rep's last 12 months once they have 5 decided quotes, otherwise the team's.</p>
+        </div>
       </div>
 
       <!-- Settings (Sales Manager) -->
@@ -188,7 +199,7 @@
             <div class="bg-white rounded-xl border border-slate-200 p-4 overflow-x-auto">
               <p class="text-sm text-slate-600 mb-3">Leave blank to use the measured ratio. Fill in only when one big deal or an odd month distorts a rep's numbers.</p>
               <table class="text-sm num">
-                <thead class="text-left text-slate-500"><tr><th class="pr-6 py-1">Rep</th><th class="pr-6">Average deal (R)</th><th class="pr-6">Win rate (%)</th><th class="pr-6">Meetings per quote</th></tr></thead>
+                <thead class="text-left text-slate-500"><tr><th class="pr-4 py-1">Rep</th><th class="pr-4">Proposals (R100k+):<br>average deal (R)</th><th class="pr-4">Proposals:<br>win rate (%)</th><th class="pr-4">Meetings per<br>proposal</th><th class="pr-4">Small quotes:<br>average deal (R)</th><th class="pr-4">Small quotes:<br>win rate (%)</th><th class="pr-4">Share of budget<br>from proposals (%)</th></tr></thead>
                 <tbody id="overrides-body"></tbody>
               </table>
             </div>
