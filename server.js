@@ -5,7 +5,7 @@
 const path = require('path');
 const express = require('express');
 const { createClient } = require('@supabase/supabase-js');
-const { syncAll, dealUrl, runJobs } = require('./lib/crm');
+const { syncAll, dealUrl, runJobs, checkAccess } = require('./lib/crm');
 const { compute, drill, schedule, PCT_COMPLETE, STATUS } = require('./lib/kpi');
 
 const {
@@ -626,6 +626,10 @@ app.post('/api/review/reopen', auth, managerOnly, async (req, res, next) => {
 
 app.post('/api/sync', auth, managerOnly, async (req, res, next) => {
   try { const r = await syncAll(db); bust(); res.json(r); } catch (e) { next(e); }
+});
+
+app.get('/api/crm-check', auth, managerOnly, async (req, res, next) => {
+  try { res.json(await checkAccess()); } catch (e) { next(e); }
 });
 
 app.get('/healthz', (req, res) => res.json({ ok: true }));
