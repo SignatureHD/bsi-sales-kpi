@@ -71,8 +71,12 @@ async function refresh() {
   $('view-settings').hidden = state.view !== 'settings';
   try {
     if (state.view === 'settings') return await renderSettings();
-    const k = await api(`/api/kpis?scope=${encodeURIComponent(scope())}&month=${state.month}`);
+    const [k, t] = await Promise.all([
+      api(`/api/kpis?scope=${encodeURIComponent(scope())}&month=${state.month}`),
+      api(`/api/trend?scope=${encodeURIComponent(scope())}&month=${state.month}`),
+    ]);
     renderKpis(k);
+    renderTrend(t);
   } catch (e) { showError(e.message); }
 }
 
@@ -152,14 +156,66 @@ function renderKpis(k) {
   });
 }
 
+// ---------- sales trend
+let trendChart = null;
+function stat(label, value, sub, good) {
+  const tone = good == null ? 'text-slate-900' : good ? 'text-green-700' : 'text-orange-600';
+  return `<div class="rounded-lg bg-slate-50 p-3"><div class="text-xs text-slate-500">${label}</div><div class="text-xl font-bold num ${tone}">${value}</div><div class="text-xs text-slate-500 num">${sub || ''}</div></div>`;
+}
+function renderTrend(t) {
+  const upto = new Date(`${t.upto}-01T00:00:00Z`).toLocaleString('en-ZA', { month: 'short', timeZone: 'UTC' });
+  $('trend-year').textContent = `${t.year}, January to ${upto}`;
+  const vsBudget = t.ytd.budget ? t.ytd.invoiced / t.ytd.budget : null;
+  const vsLast = t.hasLastYear && t.ytd.last_year ? t.ytd.invoiced / t.ytd.last_year - 1 : null;
+  $('trend-ytd').innerHTML = [
+    stat('Invoiced year to date', rand(t.ytd.invoiced), `${t.clients.count} clients`),
+    stat('Against budget to date', t.ytd.budget ? pct(vsBudget) : '–', t.ytd.budget ? `Budget ${rand(t.ytd.budget)}` : `No ${t.year} budget entered`, vsBudget == null ? null : vsBudget >= 1),
+    stat('Against last year to date', vsLast == null ? '–' : (vsLast >= 0 ? '+' : '') + pct(vsLast), t.hasLastYear ? `Last year ${rand(t.ytd.last_year)}` : `${t.year - 1} invoices not loaded`, vsLast == null ? null : vsLast >= 0),
+    stat('Full year budget', rand(t.full_year_budget), t.full_year_budget ? `Still to go ${rand(Math.max(0, t.full_year_budget - t.ytd.invoiced))}` : ''),
+  ].join('');
+
+  const labels = t.months.map(m => new Date(`${m.month}-01T00:00:00Z`).toLocaleString('en-ZA', { month: 'short', timeZone: 'UTC' }));
+  const datasets = [
+    { type: 'bar', label: 'Invoiced', data: t.months.map(m => m.invoiced), backgroundColor: t.months.map(m => m.budget && m.invoiced != null && m.invoiced < m.budget ? '#C9A6CF' : '#83488E'), borderRadius: 4, order: 2 },
+    { type: 'line', label: 'Budget', data: t.months.map(m => m.budget || null), borderColor: '#5E2F67', backgroundColor: '#5E2F67', borderWidth: 2, pointRadius: 2, stepped: 'middle', order: 1 },
+  ];
+  if (t.hasLastYear) datasets.push({ type: 'line', label: 'Last year', data: t.months.map(m => m.last_year), borderColor: '#92B5B5', borderDash: [5, 4], borderWidth: 2, pointRadius: 0, tension: 0.3, order: 1 });
+  if (trendChart) trendChart.destroy();
+  trendChart = new Chart($('trend-chart'), {
+    data: { labels, datasets },
+    options: {
+      maintainAspectRatio: false, interaction: { mode: 'index', intersect: false },
+      plugins: { legend: { position: 'bottom', labels: { boxWidth: 12 } }, tooltip: { callbacks: { label: c => `${c.dataset.label}: ${rand(c.parsed.y)}` } } },
+      scales: { y: { ticks: { callback: v => 'R' + (v >= 1e6 ? (v / 1e6).toFixed(1) + 'm' : Math.round(v / 1e3) + 'k') }, grid: { color: '#EEF1F7' } }, x: { grid: { display: false } } },
+      onClick: (_e, els) => { if (els.length) { openDrill('invoiced', `Invoices in ${labels[els[0].index]} ${t.year}`, t.months[els[0].index].month); } },
+    },
+  });
+
+  $('trend-clients').innerHTML = t.clients.top.map(c => `
+    <tr class="border-b last:border-0"><td class="py-1.5 pr-3">${esc(c.client)}</td><td class="pr-3 text-right">${rand(c.value)}</td>
+      <td class="pr-3 text-right">${pct(c.share)}</td><td class="pr-3 text-xs">${t.hasLastYear ? (c.repeat ? 'Repeat' : '<span class="text-plum font-semibold">New</span>') : '–'}</td></tr>`).join('')
+    || '<tr><td class="py-3 text-slate-500" colspan="4">No invoices yet this year.</td></tr>';
+
+  const c = t.clients;
+  $('trend-mix').innerHTML = `
+    <div class="rounded-lg bg-slate-50 p-3"><div class="text-xs text-slate-500">Top 5 clients' share of sales</div>
+      <div class="text-xl font-bold num ${c.top5_share > 0.6 ? 'text-orange-600' : 'text-slate-900'}">${pct(c.top5_share)}</div>
+      <div class="text-xs text-slate-500">${c.top5_share > 0.6 ? 'High dependence on a few clients' : 'Spread across clients'}</div></div>
+    <div class="rounded-lg bg-slate-50 p-3"><div class="text-xs text-slate-500">New against repeat clients</div>
+      ${t.hasLastYear
+        ? `<div class="text-xl font-bold num">${rand(c.new_value)} <span class="text-sm font-normal text-slate-500">new</span></div><div class="text-sm num">${rand(c.repeat_value)} <span class="text-slate-500">repeat (${c.repeat_count} clients also bought last year)</span></div>`
+        : `<div class="text-sm text-slate-600 mt-1">Shows once ${t.year - 1} invoices are loaded (Settings → Data). From January, 2026 counts as last year.</div>`}
+    </div>`;
+}
+
 // ---------- drill-down
-async function openDrill(metric, title) {
+async function openDrill(metric, title, month = state.month) {
   $('drill-title').textContent = title;
   $('drill-rows').innerHTML = '<tr><td class="py-4 text-slate-500" colspan="8">Loading…</td></tr>';
   $('drill-empty').hidden = true;
   $('drill').hidden = false;
   try {
-    const rows = await api(`/api/drill?scope=${encodeURIComponent(scope())}&month=${state.month}&metric=${encodeURIComponent(metric)}`);
+    const rows = await api(`/api/drill?scope=${encodeURIComponent(scope())}&month=${month}&metric=${encodeURIComponent(metric)}`);
     $('drill-empty').hidden = rows.length > 0;
     if (metric === 'invoiced') {
       $('drill-head').innerHTML = '<tr><th class="py-2 pr-3">Invoice</th><th class="pr-3">Date</th><th class="pr-3">Client</th><th class="pr-3">Programme / reference</th><th class="pr-3">Sales person</th><th class="pr-3">Status</th><th class="pr-3 text-right">Excl VAT</th></tr>';

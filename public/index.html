@@ -91,6 +91,23 @@
         <!-- Activity + warnings -->
         <div id="activity" class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4"></div>
 
+        <!-- Sales trend -->
+        <div class="bg-white rounded-xl border border-slate-200 p-4 space-y-4">
+          <div class="flex flex-wrap items-baseline justify-between gap-2">
+            <h3 class="font-semibold">Sales trend <span id="trend-year" class="text-slate-400 font-normal"></span></h3>
+            <span class="text-xs text-slate-500">Invoiced excl VAT. Bars: invoiced each month. Line: budget. Dotted: last year.</span>
+          </div>
+          <div id="trend-ytd" class="grid gap-3 sm:grid-cols-4"></div>
+          <div class="h-64"><canvas id="trend-chart"></canvas></div>
+          <div class="grid gap-6 lg:grid-cols-3">
+            <div class="lg:col-span-2 overflow-x-auto">
+              <div class="text-sm font-semibold mb-2">Top clients this year</div>
+              <table class="w-full text-sm num"><thead class="text-left text-slate-500 border-b"><tr><th class="py-1.5 pr-3">Client</th><th class="pr-3 text-right">Invoiced</th><th class="pr-3 text-right">Share</th><th class="pr-3">Client type</th></tr></thead><tbody id="trend-clients"></tbody></table>
+            </div>
+            <div id="trend-mix" class="space-y-3 text-sm"></div>
+          </div>
+        </div>
+
         <!-- Funnel -->
         <div class="bg-white rounded-xl border border-slate-200 p-4">
           <div class="flex items-baseline justify-between mb-3">
@@ -228,6 +245,7 @@
   </div>
 
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
   <script type="module" src="/app.js"></script>
 </body>
 </html>

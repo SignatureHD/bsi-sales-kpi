@@ -124,6 +124,44 @@ app.get('/api/kpis', auth, async (req, res, next) => {
   } catch (e) { next(e); }
 });
 
+// Sales trend: invoiced per month this year vs budget vs last year, YTD, top clients, new vs repeat.
+app.get('/api/trend', auth, async (req, res, next) => {
+  try {
+    const data = await loadAll();
+    const own = owners(req, req.query.scope || 'me');
+    const month = validMonth(req.query.month);
+    const year = Number(month.slice(0, 4)), upto = Number(month.slice(5, 7));
+    const mine = i => !own || own.includes(i.crm_user_id);
+    const amt = i => i.is_credit_note ? -Math.abs(Number(i.amount_excl_vat)) : Number(i.amount_excl_vat);
+    const inv = data.invoices.filter(mine);
+    const tg = data.targets.filter(t => !own || own.includes(t.crm_user_id));
+    const sumMonth = (y, m) => inv.filter(i => String(i.invoice_date).startsWith(`${y}-${String(m).padStart(2, '0')}`)).reduce((a, i) => a + amt(i), 0);
+    const budMonth = (y, m) => tg.filter(t => String(t.month).startsWith(`${y}-${String(m).padStart(2, '0')}`)).reduce((a, t) => a + Number(t.budget_zar), 0);
+    const months = Array.from({ length: 12 }, (_, k) => k + 1).map(m => ({
+      month: `${year}-${String(m).padStart(2, '0')}`, invoiced: m <= upto ? sumMonth(year, m) : null, budget: budMonth(year, m), last_year: sumMonth(year - 1, m),
+    }));
+    const ytd = months.filter((_, k) => k < upto);
+    const hasLastYear = data.invoices.some(i => String(i.invoice_date).startsWith(String(year - 1)));
+    // clients this year to date
+    const key = c => String(c || '').toLowerCase().replace(/\(pty\)|ltd|limited|t\/a.*$|[^a-z0-9 ]/g, '').replace(/\s+/g, ' ').trim();
+    const before = new Set(data.invoices.filter(i => String(i.invoice_date) < `${year}-01-01`).map(i => key(i.client)));
+    const thisYear = inv.filter(i => String(i.invoice_date) >= `${year}-01-01` && String(i.invoice_date) <= `${month}-31`);
+    const byClient = {};
+    thisYear.forEach(i => { const k = key(i.client); (byClient[k] ||= { client: i.client, value: 0, invoices: 0 }); byClient[k].value += amt(i); byClient[k].invoices++; });
+    const clients = Object.entries(byClient).map(([k, c]) => ({ ...c, repeat: before.has(k) })).sort((a, b) => b.value - a.value);
+    const total = clients.reduce((a, c) => a + c.value, 0);
+    res.json({
+      year, upto: month, months, hasLastYear,
+      ytd: { invoiced: ytd.reduce((a, m) => a + m.invoiced, 0), budget: ytd.reduce((a, m) => a + m.budget, 0), last_year: ytd.reduce((a, m) => a + m.last_year, 0) },
+      full_year_budget: months.reduce((a, m) => a + m.budget, 0),
+      clients: { count: clients.length, total, top: clients.slice(0, 10).map(c => ({ ...c, share: total ? c.value / total : 0 })),
+        top5_share: total ? clients.slice(0, 5).reduce((a, c) => a + c.value, 0) / total : 0,
+        repeat_value: clients.filter(c => c.repeat).reduce((a, c) => a + c.value, 0), new_value: clients.filter(c => !c.repeat).reduce((a, c) => a + c.value, 0),
+        repeat_count: clients.filter(c => c.repeat).length },
+    });
+  } catch (e) { next(e); }
+});
+
 app.get('/api/drill', auth, async (req, res, next) => {
   try {
     const data = await loadAll();
