@@ -5,7 +5,7 @@
   "description": "BSI Sales KPI dashboard: BSI Sales FY27 pipeline, sales maths, coverage and invoiced actuals",
   "main": "server.js",
   "type": "commonjs",
-  "engines": { "node": ">=20" },
+  "engines": { "node": ">=22" },
   "scripts": {
     "start": "node server.js",
     "test": "node test/kpi.test.js"
