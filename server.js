@@ -628,7 +628,12 @@ app.post('/api/sync', auth, managerOnly, async (req, res, next) => {
   try { const r = await syncAll(db); bust(); res.json(r); } catch (e) { next(e); }
 });
 
-app.get('/api/crm-check', auth, managerOnly, async (req, res, next) => {
+// Same check for the maintainer, with a key set in Railway (DIAG_KEY). No data beyond names and counts.
+const diagOrManager = async (req, res, next) => {
+  if (process.env.DIAG_KEY && req.headers['x-diag-key'] === process.env.DIAG_KEY) { req.user = { isManager: true }; return next(); }
+  return auth(req, res, () => managerOnly(req, res, next));
+};
+app.get('/api/crm-check', diagOrManager, async (req, res, next) => {
   try { res.json(await checkAccess()); } catch (e) { next(e); }
 });
 
