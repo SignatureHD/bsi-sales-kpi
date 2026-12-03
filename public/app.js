@@ -236,7 +236,7 @@ async function renderTargets() {
         ${t.reps.map(r => `<td class="px-2 py-1.5"><div class="flex items-center justify-end gap-1"><span class="text-slate-400">R</span>
           <input data-rep="${esc(r.id)}" data-month="${m}" value="${fmtRand(get(r.id, m))}" inputmode="numeric" placeholder="0"
             class="w-full max-w-[10rem] border border-slate-300 rounded px-2 py-1.5 text-right focus:outline-none focus:ring-2 focus:ring-plum" /></div></td>`).join('')}
-        <td class="px-3 py-1.5 text-right font-semibold bg-plum-light/60" data-total-month="${m}"></td></tr>`).join('') + `
+        <td class="px-3 py-1.5 text-right font-semibold whitespace-nowrap bg-plum-light/60" data-total-month="${m}"></td></tr>`).join('') + `
       <tr class="bg-slate-50 text-slate-700 font-semibold border-b border-slate-200">
         <td class="pr-4 py-2">Q${qi + 1} total</td>
         ${t.reps.map(r => `<td class="px-2 py-2 text-right whitespace-nowrap" data-total-q="${qi}" data-rep="${esc(r.id)}"></td>`).join('')}
