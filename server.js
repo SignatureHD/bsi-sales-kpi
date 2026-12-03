@@ -42,17 +42,28 @@ async function loadAll() {
     }
     return out;
   };
-  const [opps, history, invoices, targets, overrides, reps, lastSync] = await Promise.all([
+  const [opps, history, invoices, targets, overrides, reps, access, lastSync] = await Promise.all([
     all('opportunities'), all('opportunity_stage_history'), all('invoices'), all('targets'),
-    all('ratio_overrides'), all('reps'),
+    all('ratio_overrides'), all('reps'), all('access_list'),
     db.from('sync_runs').select('*').order('id', { ascending: false }).limit(1).then(r => r.data?.[0] || null),
   ]);
-  cache = { at: Date.now(), data: { opps, history, invoices, targets, overrides, reps, lastSync } };
+  cache = { at: Date.now(), data: { opps, history, invoices, targets, overrides, reps, access, lastSync } };
   return cache.data;
 }
 const bust = () => { cache.at = 0; };
 
-// ---------- sign-in: Supabase magic link, BSI email addresses only
+// ---------- sign-in: email + password. Who may sign in:
+//   CRM users with a BSI email (pulled through automatically), managers in MANAGER_EMAILS,
+//   and anyone the Sales Manager adds to the access list (manager or team viewer).
+function whoIs(email, { reps, access }) {
+  const rep = reps.find(r => r.active && (r.email || '').toLowerCase() === email) || null;
+  const extra = access.find(a => a.email === email) || null;
+  const isManager = managers.has(email) || rep?.role === 'manager' || extra?.role === 'manager';
+  const canSeeTeam = isManager || extra?.role === 'viewer';
+  const allowed = isManager || !!extra || (rep && email.endsWith('@' + ALLOWED_EMAIL_DOMAIN));
+  return { rep, extra, isManager, canSeeTeam, allowed };
+}
+
 async function auth(req, res, next) {
   try {
     const token = (req.headers.authorization || '').replace(/^Bearer /, '');
@@ -60,12 +71,9 @@ async function auth(req, res, next) {
     const { data, error } = await db.auth.getUser(token);
     if (error || !data?.user?.email) return res.status(401).json({ error: 'Please sign in again' });
     const email = data.user.email.toLowerCase();
-    if (!email.endsWith('@' + ALLOWED_EMAIL_DOMAIN)) return res.status(403).json({ error: 'Use your BSI email address' });
-    const { reps } = await loadAll();
-    const rep = reps.find(r => (r.email || '').toLowerCase() === email) || null;
-    const isManager = managers.has(email) || rep?.role === 'manager';
-    if (!rep && !isManager) return res.status(403).json({ error: 'Your email is not a user in the CRM yet. Ask the Sales Manager to add you.' });
-    req.user = { email, rep, isManager };
+    const w = whoIs(email, await loadAll());
+    if (!w.allowed) return res.status(403).json({ error: 'You do not have access yet. Ask the Sales Manager to add you.' });
+    req.user = { email, ...w };
     next();
   } catch (e) { next(e); }
 }
@@ -78,7 +86,7 @@ function owners(req, scope) {
     if (!req.user.rep) throw Object.assign(new Error('You have no deals of your own in the CRM'), { status: 400 });
     return [req.user.rep.crm_user_id];
   }
-  if (!req.user.isManager) throw Object.assign(new Error('You can only see your own figures'), { status: 403 });
+  if (!req.user.canSeeTeam) throw Object.assign(new Error('You can only see your own figures'), { status: 403 });
   if (scope === 'team') return null;
   return [scope];
 }
@@ -92,9 +100,10 @@ app.get('/api/config', (req, res) => res.json({ supabaseUrl: SUPABASE_URL, supab
 app.get('/api/me', auth, async (req, res) => {
   const { reps, lastSync } = await loadAll();
   res.json({
-    email: req.user.email, name: req.user.rep?.name || req.user.email, isManager: req.user.isManager,
+    email: req.user.email, name: req.user.rep?.name || req.user.extra?.name || req.user.email,
+    isManager: req.user.isManager, canSeeTeam: req.user.canSeeTeam,
     crmUserId: req.user.rep?.crm_user_id || null,
-    reps: req.user.isManager ? reps.filter(r => r.active).map(r => ({ id: r.crm_user_id, name: r.name })) : [],
+    reps: req.user.canSeeTeam ? reps.filter(r => r.active).map(r => ({ id: r.crm_user_id, name: r.name })) : [],
     lastSync: lastSync ? { at: lastSync.finished_at, ok: !lastSync.error } : null,
     stages: Object.keys(PCT_COMPLETE).map(k => ({ step: Number(k), pct_complete: PCT_COMPLETE[k], status: STATUS[k] })),
   });
@@ -176,6 +185,69 @@ app.put('/api/reps/:id/role', auth, managerOnly, async (req, res, next) => {
     const { error } = await db.from('reps').update({ role }).eq('crm_user_id', req.params.id);
     if (error) throw error;
     bust(); res.json({ ok: true });
+  } catch (e) { next(e); }
+});
+
+// ---------- who can sign in (Sales Manager)
+async function authUsersByEmail() {
+  const out = new Map();
+  for (let page = 1; ; page++) {
+    const { data, error } = await db.auth.admin.listUsers({ page, perPage: 200 });
+    if (error) throw error;
+    data.users.forEach(u => u.email && out.set(u.email.toLowerCase(), u));
+    if (data.users.length < 200) break;
+  }
+  return out;
+}
+
+app.get('/api/access', auth, managerOnly, async (req, res, next) => {
+  try {
+    const data = await loadAll();
+    const users = await authUsersByEmail();
+    const people = new Map();
+    data.reps.filter(r => r.active && r.email).forEach(r => people.set(r.email.toLowerCase(),
+      { email: r.email.toLowerCase(), name: r.name, kind: 'CRM user', role: r.role === 'manager' || managers.has(r.email.toLowerCase()) ? 'Sales Manager' : 'Rep', removable: false }));
+    data.access.forEach(a => people.set(a.email, {
+      email: a.email, name: a.name, kind: people.has(a.email) ? 'CRM user' : 'Added', role: a.role === 'manager' ? 'Sales Manager' : 'Team view', removable: true }));
+    res.json([...people.values()].map(p => ({ ...p, lastSignIn: users.get(p.email)?.last_sign_in_at || null, hasAccount: users.has(p.email) }))
+      .sort((a, b) => a.name.localeCompare(b.name)));
+  } catch (e) { next(e); }
+});
+
+app.put('/api/access', auth, managerOnly, async (req, res, next) => {
+  try {
+    const email = String(req.body?.email || '').trim().toLowerCase();
+    const name = String(req.body?.name || '').trim();
+    const role = req.body?.role === 'manager' ? 'manager' : 'viewer';
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) || !name) return res.status(400).json({ error: 'Name and a valid email are required' });
+    const { error } = await db.from('access_list').upsert({ email, name, role, added_by: req.user.email });
+    if (error) throw error;
+    bust(); res.json({ ok: true });
+  } catch (e) { next(e); }
+});
+
+app.delete('/api/access/:email', auth, managerOnly, async (req, res, next) => {
+  try {
+    const email = req.params.email.toLowerCase();
+    if (email === req.user.email) return res.status(400).json({ error: 'You cannot remove yourself' });
+    const { error } = await db.from('access_list').delete().eq('email', email);
+    if (error) throw error;
+    bust(); res.json({ ok: true });
+  } catch (e) { next(e); }
+});
+
+app.post('/api/access/password', auth, managerOnly, async (req, res, next) => {
+  try {
+    const email = String(req.body?.email || '').trim().toLowerCase();
+    const password = String(req.body?.password || '');
+    if (password.length < 8) return res.status(400).json({ error: 'Password must be at least 8 characters' });
+    if (!whoIs(email, await loadAll()).allowed) return res.status(400).json({ error: 'Add this person first' });
+    const existing = (await authUsersByEmail()).get(email);
+    const { error } = existing
+      ? await db.auth.admin.updateUserById(existing.id, { password, email_confirm: true })
+      : await db.auth.admin.createUser({ email, password, email_confirm: true });
+    if (error) throw error;
+    res.json({ ok: true });
   } catch (e) { next(e); }
 });
 

@@ -32,18 +32,26 @@ function showSignin() { $('app').hidden = true; $('signin').hidden = false; }
 $('signin-form').addEventListener('submit', async e => {
   e.preventDefault();
   const email = $('signin-email').value.trim().toLowerCase();
-  if (!email.endsWith('@bsi-institute.co.za')) { $('signin-msg').textContent = 'Use your BSI email address.'; return; }
-  const { error } = await sb.auth.signInWithOtp({ email, options: { emailRedirectTo: location.origin } });
-  $('signin-msg').textContent = error ? error.message : 'Check your inbox for the sign-in link.';
+  $('signin-msg').textContent = 'Signing in…';
+  const { error } = await sb.auth.signInWithPassword({ email, password: $('signin-password').value });
+  $('signin-msg').textContent = error ? 'Email or password is wrong.' : '';
 });
 $('signout').addEventListener('click', async () => { await sb.auth.signOut(); location.reload(); });
+$('change-pw').addEventListener('click', async () => {
+  const pw = prompt('New password (at least 8 characters)');
+  if (!pw) return;
+  if (pw.length < 8) return alert('Password must be at least 8 characters.');
+  const { error } = await sb.auth.updateUser({ password: pw });
+  alert(error ? error.message : 'Password changed.');
+});
 sb.auth.onAuthStateChange((_e, s) => { const had = !!session; session = s; if (s && !had) start(); });
 
 // ---------- layout
 function renderTabs() {
   const tabs = [];
   if (me.crmUserId) tabs.push(['me', 'My figures']);
-  if (me.isManager) tabs.push(['team', 'Team'], ['rep', 'One rep'], ['targets', 'Targets']);
+  if (me.canSeeTeam) tabs.push(['team', 'Team'], ['rep', 'One rep']);
+  if (me.isManager) tabs.push(['targets', 'Targets']);
   $('tabs').innerHTML = tabs.map(([k, label]) =>
     `<button data-tab="${k}" class="px-3 py-1.5 rounded-md ${state.view === k ? 'bg-white shadow text-plum font-semibold' : 'text-slate-600'}">${label}</button>`).join('');
   $('tabs').querySelectorAll('button').forEach(b => b.onclick = () => { state.view = b.dataset.tab; refresh(); });
@@ -199,7 +207,40 @@ async function renderTargets() {
     try { await api('/api/overrides', { method: 'PUT', body: JSON.stringify({ crm_user_id: inp.dataset.rep, ratio: inp.dataset.ratio, value }) }); }
     catch (e) { showError(e.message); }
   });
+  await renderAccess();
 }
+
+async function renderAccess() {
+  const people = await api('/api/access');
+  $('access-body').innerHTML = people.map(p => `
+    <tr class="border-b last:border-0">
+      <td class="py-2 pr-3">${esc(p.name)}</td>
+      <td class="pr-3">${esc(p.email)}</td>
+      <td class="pr-3">${esc(p.role)}${p.kind === 'Added' ? '' : ' <span class="text-xs text-slate-400">(CRM user)</span>'}</td>
+      <td class="pr-3 text-slate-500">${p.lastSignIn ? new Date(p.lastSignIn).toLocaleString('en-ZA') : 'Never'}</td>
+      <td class="whitespace-nowrap text-right">
+        <button data-pw="${esc(p.email)}" class="text-plum hover:underline">${p.hasAccount ? 'Reset password' : 'Set password'}</button>
+        ${p.removable ? `<button data-rm="${esc(p.email)}" class="text-slate-400 hover:text-red-700 ml-3">Remove</button>` : ''}
+      </td></tr>`).join('');
+  $('access-body').querySelectorAll('[data-pw]').forEach(b => b.onclick = async () => {
+    const pw = prompt(`New password for ${b.dataset.pw} (at least 8 characters)`);
+    if (!pw) return;
+    try { await api('/api/access/password', { method: 'POST', body: JSON.stringify({ email: b.dataset.pw, password: pw }) }); alert('Password set. Tell them their password yourself.'); renderAccess(); }
+    catch (e) { showError(e.message); }
+  });
+  $('access-body').querySelectorAll('[data-rm]').forEach(b => b.onclick = async () => {
+    if (!confirm(`Remove access for ${b.dataset.rm}?`)) return;
+    try { await api(`/api/access/${encodeURIComponent(b.dataset.rm)}`, { method: 'DELETE' }); renderAccess(); }
+    catch (e) { showError(e.message); }
+  });
+}
+$('access-form').addEventListener('submit', async e => {
+  e.preventDefault();
+  try {
+    await api('/api/access', { method: 'PUT', body: JSON.stringify({ name: $('access-name').value, email: $('access-email').value, role: $('access-role').value }) });
+    $('access-form').reset(); renderAccess();
+  } catch (err) { showError(err.message); }
+});
 $('target-year').onchange = () => refresh();
 $('sync-now').onclick = async () => {
   $('sync-msg').textContent = 'Refreshing…';

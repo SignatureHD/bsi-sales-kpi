@@ -33,12 +33,15 @@
     <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-8 w-full max-w-sm">
       <img src="https://bsi-institute.co.za/wp-content/uploads/elementor/thumbs/bsi-logo-slogan-q5tqdd2pymwg10k203kl5yly1n7ux6tre7bkk4o6ao.png" alt="BSI" class="h-12 mb-6" />
       <h1 class="text-xl font-bold text-plum mb-1">Sales KPI</h1>
-      <p class="text-sm text-slate-500 mb-6">Sign in with your BSI email. We'll send you a sign-in link.</p>
+      <p class="text-sm text-slate-500 mb-6">Sign in with your email and the password the Sales Manager gave you.</p>
       <form id="signin-form" class="space-y-3">
-        <input id="signin-email" type="email" required placeholder="name@bsi-institute.co.za"
+        <input id="signin-email" type="email" required autocomplete="username" placeholder="name@bsi-institute.co.za"
           class="w-full border border-slate-300 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-plum" />
-        <button class="w-full bg-plum hover:bg-plum-dark text-white font-semibold rounded-lg py-2">Send sign-in link</button>
+        <input id="signin-password" type="password" required autocomplete="current-password" placeholder="Password"
+          class="w-full border border-slate-300 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-plum" />
+        <button class="w-full bg-plum hover:bg-plum-dark text-white font-semibold rounded-lg py-2">Sign in</button>
       </form>
+      <p class="text-xs text-slate-400 mt-4">Forgot your password? Ask the Sales Manager to reset it.</p>
       <p id="signin-msg" class="text-sm mt-4 text-slate-600"></p>
     </div>
   </section>
@@ -55,6 +58,7 @@
         <nav id="tabs" class="flex gap-1 bg-slate-100 rounded-lg p-1 text-sm"></nav>
         <select id="rep-pick" hidden class="border border-slate-300 rounded-lg px-2 py-1.5 text-sm"></select>
         <input id="month" type="month" class="border border-slate-300 rounded-lg px-2 py-1.5 text-sm" />
+        <button id="change-pw" class="text-sm text-slate-500 hover:text-plum">Change password</button>
         <button id="signout" class="text-sm text-slate-500 hover:text-plum">Sign out</button>
       </div>
     </header>
@@ -115,6 +119,20 @@
             <thead class="text-left text-slate-500"><tr><th class="pr-4 py-1">Rep</th><th class="pr-4">Average deal (R)</th><th class="pr-4">Win rate (%)</th><th class="pr-4">Meetings per quote</th></tr></thead>
             <tbody id="overrides-body"></tbody>
           </table>
+        </div>
+        <div class="bg-white rounded-xl border border-slate-200 p-4 overflow-x-auto">
+          <h3 class="font-semibold mb-1">Who can sign in</h3>
+          <p class="text-xs text-slate-500 mb-3">CRM users appear here automatically. Add anyone else (for example the CEO) as Team view or Sales Manager. Set a password, then tell the person their password yourself.</p>
+          <table class="text-sm w-full">
+            <thead class="text-left text-slate-500 border-b"><tr><th class="py-2 pr-3">Name</th><th class="pr-3">Email</th><th class="pr-3">Access</th><th class="pr-3">Last signed in</th><th></th></tr></thead>
+            <tbody id="access-body"></tbody>
+          </table>
+          <form id="access-form" class="flex flex-wrap gap-2 mt-4 text-sm">
+            <input id="access-name" required placeholder="Name" class="border border-slate-300 rounded-lg px-2 py-1.5" />
+            <input id="access-email" type="email" required placeholder="Email" class="border border-slate-300 rounded-lg px-2 py-1.5 w-64" />
+            <select id="access-role" class="border border-slate-300 rounded-lg px-2 py-1.5"><option value="viewer">Team view</option><option value="manager">Sales Manager</option></select>
+            <button class="bg-plum hover:bg-plum-dark text-white font-semibold rounded-lg px-3 py-1.5">Add person</button>
+          </form>
         </div>
         <div class="flex gap-3">
           <button id="sync-now" class="bg-plum hover:bg-plum-dark text-white text-sm font-semibold rounded-lg px-4 py-2">Refresh deals from the CRM now</button>
