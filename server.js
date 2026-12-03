@@ -5,7 +5,7 @@
 const path = require('path');
 const express = require('express');
 const { createClient } = require('@supabase/supabase-js');
-const { syncAll, dealUrl } = require('./lib/crm');
+const { syncAll, dealUrl, runJobs } = require('./lib/crm');
 const { compute, drill, schedule, PCT_COMPLETE, STATUS } = require('./lib/kpi');
 
 const {
@@ -644,6 +644,7 @@ app.listen(PORT, () => console.log(`BSI Sales KPI on :${PORT}`));
 const every = Math.max(5, Number(SYNC_MINUTES) || 10) * 60_000;
 async function tick() {
   if (!process.env.CRM_TOKEN) { console.warn('CRM_TOKEN not set yet: sync skipped'); return; }
+  try { if (await runJobs(db)) await new Promise(r => setTimeout(r, 2000)); } catch (e) { console.error('jobs failed', e); }
   try { await syncAll(db); bust(); } catch (e) { /* logged in syncAll */ }
 }
 setTimeout(tick, 5_000);
