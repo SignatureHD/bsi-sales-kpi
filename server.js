@@ -219,14 +219,18 @@ app.get('/api/drill', auth, async (req, res, next) => {
       return res.json(rows.map(i => ({ invoice_number: i.invoice_number, invoice_date: i.invoice_date, client: i.client, programme: i.programme,
         rep: i.rep_name || i.seller_code, status: i.status, amount: i.is_credit_note ? -Math.abs(Number(i.amount_excl_vat)) : Number(i.amount_excl_vat) })));
     }
-    const people = drillPeople(data, { owners: owners(req, req.query.scope || 'me'), month, metric: String(req.query.metric || '') });
+    // Optional exact range (a week), else the month.
+    const iso = v => v && !isNaN(new Date(v)) ? new Date(v) : undefined;
+    const range = { from: iso(req.query.from), to: iso(req.query.to) };
+    if (!range.from || !range.to) { range.from = undefined; range.to = undefined; }
+    const people = drillPeople(data, { owners: owners(req, req.query.scope || 'me'), month, metric: String(req.query.metric || ''), ...range });
     if (people) {
       const rn = Object.fromEntries(data.reps.map(r => [r.crm_user_id, r.name]));
       const loc = process.env.CRM_LOCATION_ID;
       return res.json(people.map(p => ({ ...p, kind: 'person', rep: rn[p.owner] || 'Unassigned',
         url: p.contact_id ? `https://app.gohighlevel.com/v2/location/${loc}/contacts/detail/${p.contact_id}` : null })));
     }
-    const list = drill(data, { owners: owners(req, req.query.scope || 'me'), month, metric: String(req.query.metric || '') });
+    const list = drill(data, { owners: owners(req, req.query.scope || 'me'), month, metric: String(req.query.metric || ''), ...range });
     const repName = Object.fromEntries(data.reps.map(r => [r.crm_user_id, r.name]));
     res.json(list.map(o => ({
       id: o.id, name: o.name, client: o.company || o.contact_name, rep: repName[o.owner_crm_user_id] || 'Unassigned',

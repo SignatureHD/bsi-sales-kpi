@@ -126,4 +126,10 @@ assert.strictEqual(fc.finding.leads, 1);
 assert.strictEqual(fc.finding.attempts, 1);
 assert.strictEqual(fc.finding.gone_cold, 1, 'c2: no touch for 14+ days; c3 not a fit');
 
+// Drill splits proposals from small quotes, and takes an exact week
+assert.deepStrictEqual(drill(data, { month: '2027-01', metric: 'proposals', today }).map(o => o.id), ['o1']);
+assert.deepStrictEqual(drill(data, { month: '2027-01', metric: 'small_quotes', today }).map(o => o.id), []);
+assert.deepStrictEqual(drill(data, { month: '2027-01', metric: 'proposals', today, from: new Date('2027-01-11'), to: new Date('2027-01-18') }).map(o => o.id), ['o1']);
+assert.deepStrictEqual(drill(data, { month: '2027-01', metric: 'proposals', today, from: new Date('2027-01-01'), to: new Date('2027-01-08') }).map(o => o.id), []);
+
 console.log('All KPI tests passed');

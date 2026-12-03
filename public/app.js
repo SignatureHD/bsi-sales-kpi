@@ -166,13 +166,17 @@ function renderPipelineBlock(k) {
 
 function renderActivityBlock(k) {
   const m = k.measures, w = k.week_view, week = state.actMode === 'week';
+  // Every row opens its list: this month, or exactly this week (Monday to Sunday).
+  const wkFrom = new Date(w.start), wkTo = new Date(wkFrom.getTime() + 7 * 864e5);
+  const wkLabel = `week from ${wkFrom.toLocaleDateString('en-ZA', { day: 'numeric', month: 'short' })}`;
+  const click = (metric, title) => metric ? `data-metric="${metric}" data-title="${esc(title + (week ? ` (${wkLabel})` : ' this month'))}"${week ? ` data-from="${wkFrom.toISOString()}" data-to="${wkTo.toISOString()}"` : ''} role="button" tabindex="0"` : '';
   const row = (label, value, target, metric, title, last) => {
     const t = Math.ceil(target || 0), ok = !t || value >= t;
-    return `<div ${metric && !week ? `data-metric="${metric}" data-title="${esc(title || label)}" role="button" tabindex="0"` : ''} class="flex items-center justify-between py-2 border-b last:border-0 ${metric && !week ? 'cursor-pointer hover:bg-slate-50' : ''} -mx-2 px-2 rounded">
+    return `<div ${click(metric, title || label)} class="flex items-center justify-between py-2 border-b last:border-0 ${metric ? 'cursor-pointer hover:bg-slate-50' : ''} -mx-2 px-2 rounded">
       <span>${label}${last != null ? ` <span class="text-xs text-slate-400">last week ${num(last)}</span>` : ''}</span><span class="font-bold num ${ok ? 'text-green-700' : 'text-orange-600'}">${num(value)} <span class="font-normal text-slate-500">of ${num(t)} needed</span></span></div>`;
   };
   const f = k.finding;
-  const plain = (label, value, metric, title, last) => `<div ${metric && !week ? `data-metric="${metric}" data-title="${esc(title || label)}" role="button" tabindex="0"` : ''} class="flex items-center justify-between py-2 border-b -mx-2 px-2 rounded ${metric && !week ? 'cursor-pointer hover:bg-slate-50' : ''}">
+  const plain = (label, value, metric, title, last) => `<div ${click(metric, title || label)} class="flex items-center justify-between py-2 border-b -mx-2 px-2 rounded ${metric ? 'cursor-pointer hover:bg-slate-50' : ''}">
       <span>${label}${last != null ? ` <span class="text-xs text-slate-400">last week ${num(last)}</span>` : ''}</span><span class="font-bold num">${num(value)}</span></div>`;
   const stale = k.warnings.stale;
   const tab = (mode, label) => `<button data-act="${mode}" class="px-2.5 py-1 rounded-md text-xs ${state.actMode === mode ? 'bg-white shadow text-plum font-semibold' : 'text-slate-600'}">${label}</button>`;
@@ -181,23 +185,23 @@ function renderActivityBlock(k) {
     <div class="flex items-center justify-between mb-2"><div class="text-sm text-slate-600">Doing the work: ${week ? `week from ${from}` : 'this month'}</div>
       <div class="flex gap-1 bg-slate-100 rounded-lg p-0.5">${tab('week', 'This week')}${tab('month', 'This month')}</div></div>
     <div class="text-xs font-semibold uppercase tracking-wide text-slate-400 mt-1">Finding new clients</div>
-    ${week ? row('Calls and emails (attempts)', w.this.attempts, w.need.attempts, null, null, w.last.attempts)
-           + row('New prospects', w.this.prospects, w.need.prospects, null, null, w.last.prospects)
-           + row('New leads', w.this.leads, w.need.leads, null, null, w.last.leads)
-           + row('Prequalified', w.this.prequalified, w.need.prequalified, null, null, w.last.prequalified)
-      : row('Calls and emails (attempts)', f.attempts, f.need.attempts, 'attempts', 'Calls and emails this month')
-      + row('New prospects', f.prospects, f.need.prospects, 'prospects', 'New prospects this month')
-      + row('New leads', f.leads, f.need.leads, 'leads', 'New leads this month')
-      + row('Prequalified', f.prequalified, f.need.prequalified, 'prequalified', 'Prequalified this month')}
+    ${week ? row('Calls and emails (attempts)', w.this.attempts, w.need.attempts, 'attempts', 'Calls and emails', w.last.attempts)
+           + row('New prospects', w.this.prospects, w.need.prospects, 'prospects', 'New prospects', w.last.prospects)
+           + row('New leads', w.this.leads, w.need.leads, 'leads', 'New leads', w.last.leads)
+           + row('Prequalified', w.this.prequalified, w.need.prequalified, 'prequalified', 'Prequalified', w.last.prequalified)
+      : row('Calls and emails (attempts)', f.attempts, f.need.attempts, 'attempts', 'Calls and emails')
+      + row('New prospects', f.prospects, f.need.prospects, 'prospects', 'New prospects')
+      + row('New leads', f.leads, f.need.leads, 'leads', 'New leads')
+      + row('Prequalified', f.prequalified, f.need.prequalified, 'prequalified', 'Prequalified')}
     <div class="text-xs font-semibold uppercase tracking-wide text-slate-400 mt-3">Meetings and quotes</div>
-    ${week ? row('New-client meetings', w.this.meetings, w.need.meetings, null, null, w.last.meetings)
-           + plain('Client meetings', w.this.client_meetings, null, null, w.last.client_meetings)
-           + row('Proposals sent (R100k+)', w.this.proposals, w.need.proposals, null, null, w.last.proposals)
-           + row('Small quotes sent', w.this.small_quotes, w.need.small_quotes, null, null, w.last.small_quotes)
-      : row('New-client meetings', m.meetings.value, m.meetings.target, 'meetings', 'New-client meetings this month')
-      + plain('Client meetings', m.meetings.client, 'client_meetings', 'Client meetings this month')
-      + row('Proposals sent (R100k+)', m.proposals.value, m.proposals.target, 'quotes', 'Quotes sent this month')
-      + row('Small quotes sent', m.small_quotes.value, m.small_quotes.target, 'quotes', 'Quotes sent this month')}
+    ${week ? row('New-client meetings', w.this.meetings, w.need.meetings, 'meetings', 'New-client meetings', w.last.meetings)
+           + plain('Client meetings', w.this.client_meetings, 'client_meetings', 'Client meetings', w.last.client_meetings)
+           + row('Proposals sent (R100k+)', w.this.proposals, w.need.proposals, 'proposals', 'Proposals sent (R100k+)', w.last.proposals)
+           + row('Small quotes sent', w.this.small_quotes, w.need.small_quotes, 'small_quotes', 'Small quotes sent', w.last.small_quotes)
+      : row('New-client meetings', m.meetings.value, m.meetings.target, 'meetings', 'New-client meetings')
+      + plain('Client meetings', m.meetings.client, 'client_meetings', 'Client meetings')
+      + row('Proposals sent (R100k+)', m.proposals.value, m.proposals.target, 'proposals', 'Proposals sent (R100k+)')
+      + row('Small quotes sent', m.small_quotes.value, m.small_quotes.target, 'small_quotes', 'Small quotes sent')}
     ${!m.meetings.calendar_ready ? '<div class="text-xs text-orange-600 mt-1">Meetings count once the "New meeting" and "Client meeting" calendars exist in the CRM.</div>' : ''}
     <div data-metric="cold" data-title="Gone cold: no call, email or note in 14 days" role="button" tabindex="0" class="flex items-center justify-between py-2 border-b cursor-pointer hover:bg-slate-50 -mx-2 px-2 rounded">
       <span>Gone cold (no touch in 14 days)</span><span class="font-bold num ${f.gone_cold ? 'text-orange-600' : 'text-green-700'}">${num(f.gone_cold)}</span></div>
@@ -589,19 +593,19 @@ $('rv-print').onclick = () => window.print();
 
 function bindMetrics() {
   document.querySelectorAll('[data-metric]').forEach(el => {
-    const go = () => openDrill(el.dataset.metric, el.dataset.title);
+    const go = () => openDrill(el.dataset.metric, el.dataset.title, state.month, el.dataset.from ? { from: el.dataset.from, to: el.dataset.to } : null);
     el.onclick = go; el.onkeydown = e => { if (e.key === 'Enter') go(); };
   });
 }
 
 // ---------- drill-down
-async function openDrill(metric, title, month = state.month) {
+async function openDrill(metric, title, month = state.month, range = null) {
   $('drill-title').textContent = title;
   $('drill-rows').innerHTML = '<tr><td class="py-4 text-slate-500" colspan="8">Loading…</td></tr>';
   $('drill-empty').hidden = true;
   $('drill').hidden = false;
   try {
-    const rows = await api(`/api/drill?scope=${encodeURIComponent(scope())}&month=${month}&metric=${encodeURIComponent(metric)}`);
+    const rows = await api(`/api/drill?scope=${encodeURIComponent(scope())}&month=${month}&metric=${encodeURIComponent(metric)}${range ? `&from=${encodeURIComponent(range.from)}&to=${encodeURIComponent(range.to)}` : ''}`);
     $('drill-empty').hidden = rows.length > 0;
     if (metric === 'invoiced') {
       $('drill-head').innerHTML = '<tr><th class="py-2 pr-3">Invoice</th><th class="pr-3">Date</th><th class="pr-3">Client</th><th class="pr-3">Programme / reference</th><th class="pr-3">Sales person</th><th class="pr-3">Status</th><th class="pr-3 text-right">Excl VAT</th></tr>';
@@ -874,8 +878,17 @@ $('inv-file').addEventListener('change', async e => {
 });
 
 // ---------- start
-$('month').value = state.month;
-$('month').onchange = () => { state.month = $('month').value || state.month; refresh(); };
+function showMonth() {
+  $('month-label').textContent = new Date(`${state.month}-01T00:00:00Z`).toLocaleString('en-ZA', { month: 'long', year: 'numeric', timeZone: 'UTC' });
+}
+function stepMonth(n) {
+  const [y, m] = state.month.split('-').map(Number);
+  const d = new Date(Date.UTC(y, m - 1 + n, 1));
+  state.month = d.toISOString().slice(0, 7); showMonth(); refresh();
+}
+showMonth();
+$('month-prev').onclick = () => stepMonth(-1);
+$('month-next').onclick = () => stepMonth(1);
 $('rep-pick').onchange = () => { state.rep = $('rep-pick').value; refresh(); };
 
 async function start() {

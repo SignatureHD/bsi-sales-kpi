@@ -83,7 +83,11 @@
           <h2 id="scope-title" class="text-xl font-bold"></h2>
           <span id="period-note" class="text-sm text-slate-500 mr-auto"></span>
           <select id="rep-pick" hidden class="border border-slate-300 rounded-lg px-2 py-1.5 text-sm bg-white"></select>
-          <input id="month" type="month" class="border border-slate-300 rounded-lg px-2 py-1.5 text-sm bg-white" />
+          <div class="flex items-center border border-slate-300 rounded-lg bg-white text-sm">
+            <button id="month-prev" type="button" aria-label="Previous month" class="px-3 py-1.5 text-lg leading-none text-slate-600 hover:text-plum">‹</button>
+            <span id="month-label" class="px-2 py-1.5 font-medium min-w-[9rem] text-center"></span>
+            <button id="month-next" type="button" aria-label="Next month" class="px-3 py-1.5 text-lg leading-none text-slate-600 hover:text-plum">›</button>
+          </div>
         </div>
 
         <!-- How's my month -->
