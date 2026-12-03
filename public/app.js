@@ -111,8 +111,11 @@ function renderKpis(k) {
       target: 'Benchmark 50%', sub: `Based on ${SOURCE[m.meeting_to_quote.source]}` }),
     card({ title: 'Win rate', big: pct(m.win_rate.value), sub: `Quotes that became signed deals · ${SOURCE[m.win_rate.source]}` }),
     card({ title: 'Average deal size', big: rand(m.avg_deal.value), sub: `Signed deals · ${SOURCE[m.avg_deal.source]}` }),
-    card({ title: 'Invoiced this month', metric: 'invoiced', big: rand(m.invoiced.value), good: m.invoiced.target ? m.invoiced.value >= m.invoiced.target : null,
-      target: `Budget ${rand(m.invoiced.target)}`, sub: `Year to date ${rand(m.invoiced.ytd)} of ${rand(m.invoiced.ytd_target)}` }),
+    card({ title: 'Invoiced this month', metric: 'invoiced', big: rand(m.invoiced.value), good: m.invoiced.target ? m.invoiced.budgeted_value >= m.invoiced.target : null,
+      target: m.invoiced.budgeted_value !== m.invoiced.value
+        ? `Budgeted reps ${rand(m.invoiced.budgeted_value)} of ${rand(m.invoiced.target)} budget`
+        : `Budget ${rand(m.invoiced.target)}`,
+      sub: `Year to date ${rand(m.invoiced.budgeted_ytd)} of ${rand(m.invoiced.ytd_target)}` + (m.invoiced.budgeted_ytd !== m.invoiced.ytd ? ` · plus ${rand(m.invoiced.ytd - m.invoiced.budgeted_ytd)} office sales (no budget)` : '') }),
     card({ title: 'Signed this month', big: num(k.activity.won_count), sub: `${rand(k.activity.won_value_zar)} · step 8, Close`, metric: 'won' }),
   ].join('');
 
@@ -165,18 +168,20 @@ function stat(label, value, sub, good) {
 function renderTrend(t) {
   const upto = new Date(`${t.upto}-01T00:00:00Z`).toLocaleString('en-ZA', { month: 'short', timeZone: 'UTC' });
   $('trend-year').textContent = `${t.year}, January to ${upto}`;
-  const vsBudget = t.ytd.budget ? t.ytd.invoiced / t.ytd.budget : null;
+  const vsBudget = t.ytd.budget ? t.ytd.budgeted / t.ytd.budget : null;
+  const other = t.ytd.invoiced - t.ytd.budgeted;
   const vsLast = t.hasLastYear && t.ytd.last_year ? t.ytd.invoiced / t.ytd.last_year - 1 : null;
   $('trend-ytd').innerHTML = [
-    stat('Invoiced year to date', rand(t.ytd.invoiced), `${t.clients.count} clients`),
-    stat('Against budget to date', t.ytd.budget ? pct(vsBudget) : '–', t.ytd.budget ? `Budget ${rand(t.ytd.budget)}` : `No ${t.year} budget entered`, vsBudget == null ? null : vsBudget >= 1),
+    stat('Invoiced year to date', rand(t.ytd.invoiced), other > 1 ? `Reps ${rand(t.ytd.budgeted)} · office ${rand(other)}` : `${t.clients.count} clients`),
+    stat('Against budget to date', t.ytd.budget ? pct(vsBudget) : '–', t.ytd.budget ? `${rand(t.ytd.budgeted)} of ${rand(t.ytd.budget)}` : `No ${t.year} budget entered`, vsBudget == null ? null : vsBudget >= 1),
     stat('Against last year to date', vsLast == null ? '–' : (vsLast >= 0 ? '+' : '') + pct(vsLast), t.hasLastYear ? `Last year ${rand(t.ytd.last_year)}` : `${t.year - 1} invoices not loaded`, vsLast == null ? null : vsLast >= 0),
-    stat('Full year budget', rand(t.full_year_budget), t.full_year_budget ? `Still to go ${rand(Math.max(0, t.full_year_budget - t.ytd.invoiced))}` : ''),
+    stat('Full year budget', rand(t.full_year_budget), t.full_year_budget ? `Still to go ${rand(Math.max(0, t.full_year_budget - t.ytd.budgeted))}` : ''),
   ].join('');
 
   const labels = t.months.map(m => new Date(`${m.month}-01T00:00:00Z`).toLocaleString('en-ZA', { month: 'short', timeZone: 'UTC' }));
   const datasets = [
-    { type: 'bar', label: 'Invoiced', data: t.months.map(m => m.invoiced), backgroundColor: t.months.map(m => m.budget && m.invoiced != null && m.invoiced < m.budget ? '#C9A6CF' : '#83488E'), borderRadius: 4, order: 2 },
+    { type: 'bar', label: 'Invoiced by reps', stack: 'inv', data: t.months.map(m => m.budgeted), backgroundColor: t.months.map(m => m.budget && m.budgeted != null && m.budgeted < m.budget ? '#C9A6CF' : '#83488E'), borderRadius: 4, order: 2 },
+    ...(t.ytd.invoiced - t.ytd.budgeted > 1 ? [{ type: 'bar', label: 'Office sales (no budget)', stack: 'inv', data: t.months.map(m => m.invoiced == null ? null : m.invoiced - m.budgeted), backgroundColor: '#C8DADA', borderRadius: 4, order: 2 }] : []),
     { type: 'line', label: 'Budget', data: t.months.map(m => m.budget || null), borderColor: '#5E2F67', backgroundColor: '#5E2F67', borderWidth: 2, pointRadius: 2, stepped: 'middle', order: 1 },
   ];
   if (t.hasLastYear) datasets.push({ type: 'line', label: 'Last year', data: t.months.map(m => m.last_year), borderColor: '#92B5B5', borderDash: [5, 4], borderWidth: 2, pointRadius: 0, tension: 0.3, order: 1 });
@@ -186,7 +191,7 @@ function renderTrend(t) {
     options: {
       maintainAspectRatio: false, interaction: { mode: 'index', intersect: false },
       plugins: { legend: { position: 'bottom', labels: { boxWidth: 12 } }, tooltip: { callbacks: { label: c => `${c.dataset.label}: ${rand(c.parsed.y)}` } } },
-      scales: { y: { ticks: { callback: v => 'R' + (v >= 1e6 ? (v / 1e6).toFixed(1) + 'm' : Math.round(v / 1e3) + 'k') }, grid: { color: '#EEF1F7' } }, x: { grid: { display: false } } },
+      scales: { y: { stacked: true, ticks: { callback: v => 'R' + (v >= 1e6 ? (v / 1e6).toFixed(1) + 'm' : Math.round(v / 1e3) + 'k') }, grid: { color: '#EEF1F7' } }, x: { stacked: true, grid: { display: false } } },
       onClick: (_e, els) => { if (els.length) { openDrill('invoiced', `Invoices in ${labels[els[0].index]} ${t.year}`, t.months[els[0].index].month); } },
     },
   });

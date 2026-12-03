@@ -135,10 +135,12 @@ app.get('/api/trend', auth, async (req, res, next) => {
     const amt = i => i.is_credit_note ? -Math.abs(Number(i.amount_excl_vat)) : Number(i.amount_excl_vat);
     const inv = data.invoices.filter(mine);
     const tg = data.targets.filter(t => !own || own.includes(t.crm_user_id));
+    const budgetedIds = own || [...new Set(data.targets.filter(t => String(t.month).startsWith(String(year)) && Number(t.budget_zar) > 0).map(t => t.crm_user_id))];
+    const budgetedMonth = (y, m) => data.invoices.filter(i => budgetedIds.includes(i.crm_user_id) && String(i.invoice_date).startsWith(`${y}-${String(m).padStart(2, '0')}`)).reduce((a, i) => a + amt(i), 0);
     const sumMonth = (y, m) => inv.filter(i => String(i.invoice_date).startsWith(`${y}-${String(m).padStart(2, '0')}`)).reduce((a, i) => a + amt(i), 0);
     const budMonth = (y, m) => tg.filter(t => String(t.month).startsWith(`${y}-${String(m).padStart(2, '0')}`)).reduce((a, t) => a + Number(t.budget_zar), 0);
     const months = Array.from({ length: 12 }, (_, k) => k + 1).map(m => ({
-      month: `${year}-${String(m).padStart(2, '0')}`, invoiced: m <= upto ? sumMonth(year, m) : null, budget: budMonth(year, m), last_year: sumMonth(year - 1, m),
+      month: `${year}-${String(m).padStart(2, '0')}`, invoiced: m <= upto ? sumMonth(year, m) : null, budgeted: m <= upto ? budgetedMonth(year, m) : null, budget: budMonth(year, m), last_year: sumMonth(year - 1, m),
     }));
     const ytd = months.filter((_, k) => k < upto);
     const hasLastYear = data.invoices.some(i => String(i.invoice_date).startsWith(String(year - 1)));
@@ -152,7 +154,7 @@ app.get('/api/trend', auth, async (req, res, next) => {
     const total = clients.reduce((a, c) => a + c.value, 0);
     res.json({
       year, upto: month, months, hasLastYear,
-      ytd: { invoiced: ytd.reduce((a, m) => a + m.invoiced, 0), budget: ytd.reduce((a, m) => a + m.budget, 0), last_year: ytd.reduce((a, m) => a + m.last_year, 0) },
+      ytd: { invoiced: ytd.reduce((a, m) => a + m.invoiced, 0), budgeted: ytd.reduce((a, m) => a + m.budgeted, 0), budget: ytd.reduce((a, m) => a + m.budget, 0), last_year: ytd.reduce((a, m) => a + m.last_year, 0) },
       full_year_budget: months.reduce((a, m) => a + m.budget, 0),
       clients: { count: clients.length, total, top: clients.slice(0, 10).map(c => ({ ...c, share: total ? c.value / total : 0 })),
         top5_share: total ? clients.slice(0, 5).reduce((a, c) => a + c.value, 0) / total : 0,
