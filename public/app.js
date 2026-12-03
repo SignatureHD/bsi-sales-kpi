@@ -95,7 +95,32 @@ function card({ title, big, sub, target, good, metric, help }) {
   </div>`;
 }
 
+function renderMonthStrip(k) {
+  const v = k.month_view;
+  const name = new Date(`${k.month}-01T00:00:00Z`).toLocaleString('en-ZA', { month: 'long', year: 'numeric', timeZone: 'UTC' });
+  const p = v.target ? v.total / v.target : null;
+  const tone = p == null ? 'text-slate-900' : p >= 1 ? 'text-green-700' : p >= 0.6 ? 'text-plum' : 'text-orange-600';
+  const bar = p == null ? '' : `<div class="h-3 bg-slate-100 rounded-full overflow-hidden mt-3"><div class="h-3 ${p >= 1 ? 'bg-green-600' : 'bg-plum'}" style="width:${Math.min(100, p * 100)}%"></div></div>`;
+  const item = (label, value, metric, title) => `<div ${metric ? `data-metric="${metric}" data-title="${esc(title || label)}" role="button" tabindex="0" class="cursor-pointer hover:text-plum"` : ''}><div class="text-xs text-slate-500">${label}</div><div class="font-semibold num">${value}</div></div>`;
+  $('month-strip').innerHTML = `
+    <div class="flex flex-wrap items-end justify-between gap-2">
+      <div><div class="text-sm text-slate-500">${esc(name)}</div>
+        <div class="text-3xl md:text-4xl font-bold num ${tone}">${rand(v.total)} <span class="text-lg text-slate-500 font-semibold">of ${v.target ? rand(v.target) + ' target' : 'no target set'}</span></div></div>
+      <div class="text-2xl font-bold num ${tone}">${p == null ? '' : pct(p)}</div>
+    </div>
+    ${bar}
+    <div class="grid gap-4 grid-cols-2 md:grid-cols-5 mt-4 text-sm">
+      ${item('Invoiced so far', rand(v.invoiced), 'invoiced', 'Invoices this month')}
+      ${item('Due from signed deals, not yet invoiced', rand(v.due_not_invoiced))}
+      ${item('Still to find', rand(v.still_to_find))}
+      ${item('Quoted, could invoice this month', rand(v.quoted_could_close), 'forecast', 'Quoted deals (steps 6–7)')}
+      ${item('New business signed this month', `${v.new_signed_count} · ${rand(v.new_signed_value)}`, 'won', 'Signed this month')}
+    </div>
+    ${v.office_sales > 1 ? `<div class="text-xs text-slate-500 mt-3">Plus ${rand(v.office_sales)} office sales (no budget).</div>` : ''}`;
+}
+
 function renderKpis(k) {
+  renderMonthStrip(k);
   const m = k.measures;
   const label = state.view === 'team' ? (state.rep ? (me.reps.find(r => r.id === state.rep)?.name || 'Rep') : 'Team') : 'My figures';
   $('scope-title').textContent = label;
