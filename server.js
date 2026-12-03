@@ -628,12 +628,7 @@ app.post('/api/sync', auth, managerOnly, async (req, res, next) => {
   try { const r = await syncAll(db); bust(); res.json(r); } catch (e) { next(e); }
 });
 
-// Same check for the maintainer, with a key set in Railway (DIAG_KEY). No data beyond names and counts.
-const diagOrManager = async (req, res, next) => {
-  if (process.env.DIAG_KEY && req.headers['x-diag-key'] === process.env.DIAG_KEY) { req.user = { isManager: true }; return next(); }
-  return auth(req, res, () => managerOnly(req, res, next));
-};
-app.get('/api/crm-check', diagOrManager, async (req, res, next) => {
+app.get('/api/crm-check', auth, managerOnly, async (req, res, next) => {
   try { res.json(await checkAccess()); } catch (e) { next(e); }
 });
 
@@ -657,4 +652,9 @@ async function tick() {
   try { await syncAll(db); bust(); } catch (e) { /* logged in syncAll */ }
 }
 setTimeout(tick, 5_000);
+// On start-up, note in the logs what the CRM key can read (scopes), for setup checks.
+setTimeout(async () => {
+  try { for (const c of await checkAccess()) console.log(`crm access ${c.label}: ${c.ok ? 'ok ' + JSON.stringify(c.sample).slice(0, 1500) : 'NO ' + c.error}`); }
+  catch (e) { console.error('crm access check failed', e.message); }
+}, 3_000);
 setInterval(tick, every);
