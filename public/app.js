@@ -239,7 +239,7 @@ async function openDrill(metric, title, month = state.month) {
     $('drill-head').innerHTML = '<tr><th class="py-2 pr-3">Deal</th><th class="pr-3">Client</th><th class="pr-3">Rep</th><th class="pr-3">Step</th><th class="pr-3 text-right">Value</th><th class="pr-3">Next action</th><th class="pr-3">Due</th><th></th></tr>';
     $('drill-rows').innerHTML = rows.map(r => `
       <tr class="border-b last:border-0 align-top">
-        <td class="py-2 pr-3 font-medium">${esc(r.name)}</td>
+        <td class="py-2 pr-3 font-medium">${esc(r.name)}${r.quote_number ? `<div class="text-xs text-slate-500 font-normal">${r.quote_file ? `<a href="${esc(r.quote_file)}" target="_blank" rel="noopener" class="text-plum hover:underline">${esc(r.quote_number)} (PDF)</a>` : esc(r.quote_number)}</div>` : ''}</td>
         <td class="pr-3">${esc(r.client || '')}</td>
         <td class="pr-3">${esc(r.rep)}</td>
         <td class="pr-3 whitespace-nowrap">${r.step ? `${r.step}. ${esc(r.stage || '')}` : ''}${r.status !== 'open' ? ` <span class="text-xs text-slate-500">(${esc(r.status)})</span>` : ''}</td>

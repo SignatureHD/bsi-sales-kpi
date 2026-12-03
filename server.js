@@ -180,7 +180,7 @@ app.get('/api/drill', auth, async (req, res, next) => {
     res.json(list.map(o => ({
       id: o.id, name: o.name, client: o.company || o.contact_name, rep: repName[o.owner_crm_user_id] || 'Unassigned',
       step: o.stage_order, stage: o.stage_name, status: o.status, value_zar: Number(o.value_zar) || 0,
-      quote_number: o.quote_number, next_action: o.next_action, next_action_due: o.next_action_due,
+      quote_number: o.quote_number, quote_file: o.quote_file && /^https?:/.test(o.quote_file) ? o.quote_file : null, next_action: o.next_action, next_action_due: o.next_action_due,
       close_date: o.close_date, url: dealUrl(o.id),
     })));
   } catch (e) { next(e); }
