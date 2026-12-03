@@ -54,7 +54,7 @@ function renderTabs() {
   const tabs = [];
   if (me.crmUserId) tabs.push(['me', 'My figures']);
   if (me.canSeeTeam) tabs.push(['team', 'Team']);
-  if (me.crmUserId || me.canSeeTeam) tabs.push(['plan', 'Plan']);
+  if (me.crmUserId || me.canSeeTeam) tabs.push(['plan', 'Plan'], ['review', 'Review']);
   $('tabs').innerHTML = tabs.map(([k, label]) =>
     `<button data-tab="${k}" class="px-3 py-1.5 rounded-md ${state.view === k ? 'bg-white shadow text-plum font-semibold' : 'text-slate-600'}">${label}</button>`).join('');
   $('tabs').querySelectorAll('button').forEach(b => b.onclick = () => { state.view = b.dataset.tab; refresh(); });
@@ -68,12 +68,14 @@ function scope() { return state.view === 'team' ? (state.rep || 'team') : 'me'; 
 async function refresh() {
   showError('');
   renderTabs();
-  $('view-kpis').hidden = state.view === 'settings' || state.view === 'plan';
+  $('view-kpis').hidden = ['settings', 'plan', 'review'].includes(state.view);
+  $('view-review').hidden = state.view !== 'review';
   $('view-settings').hidden = state.view !== 'settings';
   $('view-plan').hidden = state.view !== 'plan';
   try {
     if (state.view === 'settings') return await renderSettings();
     if (state.view === 'plan') return await renderPlan();
+    if (state.view === 'review') return await renderReview();
     const [k, t, x] = await Promise.all([
       api(`/api/kpis?scope=${encodeURIComponent(scope())}&month=${state.month}`),
       api(`/api/trend?scope=${encodeURIComponent(scope())}&month=${state.month}`),
@@ -460,6 +462,100 @@ $('plan-save').onclick = async () => {
 $('plan-rep').onchange = () => renderPlan();
 $('plan-year').onchange = () => renderPlan();
 $('plan-print').onclick = () => window.print();
+
+// ---------- monthly review
+const KPI_ROWS = [['invoiced', 'Invoiced (R)', true], ['signed', 'New business signed (R)', true], ['meetings', 'Decision-maker meetings'], ['proposals', 'Proposals sent (R100k+)'], ['small_quotes', 'Small quotes sent'], ['added', 'Deals added to pipeline']];
+const REASONS = ['Not enough new prospects', 'Meetings not turning into quotes', 'Quotes not closing', 'Client delays or budget timing', 'Time on delivery or admin', 'Leave or public holidays', 'CRM not updated', 'Other'];
+let rv = null;
+async function renderReview() {
+  if (!$('rv-rep').options.length) {
+    const reps = me.canSeeTeam ? me.reps : [{ id: me.crmUserId, name: me.name }];
+    $('rv-rep').innerHTML = reps.map(r => `<option value="${esc(r.id)}">${esc(r.name)}</option>`).join('');
+    $('rv-rep').value = me.crmUserId && reps.some(r => r.id === me.crmUserId) ? me.crmUserId : reps[0]?.id;
+    $('rv-rep').hidden = reps.length < 2;
+    const d = new Date(); if (d.getDate() <= 10) d.setMonth(d.getMonth() - 1);   // early in the month: review last month
+    $('rv-month').value = d.toISOString().slice(0, 7);
+  }
+  rv = await api(`/api/review?rep=${encodeURIComponent($('rv-rep').value)}&month=${$('rv-month').value}`);
+  if (!rv.items.length && !rv.review) rv.items = suggestedRows(rv);
+  drawReview();
+}
+function cell(pair, money) {
+  const [v, t] = pair, f = money ? rand : (x => num(Math.round(x)));
+  if (t == null) return `<span>${f(v)}</span>`;
+  const T = money ? t : Math.ceil(t), r = T ? v / T : 1;
+  const tone = !T ? 'text-slate-700' : r >= 1 ? 'text-green-700' : r >= 0.7 ? 'text-orange-600' : 'text-red-700';
+  return `<span class="font-semibold ${tone}">${f(v)}</span> <span class="text-slate-400">/ ${f(T)}</span>`;
+}
+function suggestedRows(x) {
+  return KPI_ROWS.filter(([k]) => { const [v, t] = x.score.month[k]; return t != null && t > 0 && v < Math.ceil(t) * (k === 'invoiced' ? 1 : 1); })
+    .map(([k, label]) => ({ kpi: label, reason: '', note: '', action: '', owner: 'rep', due: '', status: 'open' }));
+}
+function drawReview() {
+  const x = rv, locked = !!(x.signed.rep && x.signed.manager), canEdit = x.can.edit && !locked;
+  const mName = new Date(`${x.month}-01T00:00:00Z`).toLocaleString('en-ZA', { month: 'long', year: 'numeric', timeZone: 'UTC' });
+  $('rv-title').textContent = `Monthly review: ${x.rep.name}, ${mName}`;
+  $('rv-h-month').textContent = mName; $('rv-h-q').textContent = `${x.quarter} to date`;
+  $('rv-score').innerHTML = KPI_ROWS.map(([k, label, money]) => `<tr class="border-b last:border-0"><td class="py-1.5 pr-3">${label}</td>
+    <td class="pr-3 text-right">${cell(x.score.month[k], money)}</td><td class="pr-3 text-right">${cell(x.score.quarter[k], money)}</td><td class="pr-3 text-right">${cell(x.score.year[k], money)}</td></tr>`).join('');
+  const v = pipelineVerdict({ measures: { coverage: x.coverage } }), [label, , tone] = VERDICT[v.status];
+  $('rv-health').innerHTML = `<b>Pipeline now:</b> <span class="${tone} font-semibold">${label}</span>${v.short > 0 ? ` · short ${rand(v.short)} in quotes for the quarter` : ''}
+    · <b>Deals with no next step:</b> <span class="${x.stale ? 'text-red-700 font-semibold' : 'text-green-700'}">${x.stale}</span>
+    · <b>Stuck in Discovery over 30 days:</b> ${x.discovery_old}`;
+
+  $('rv-prev-wrap').hidden = !x.prev_items.length;
+  const ST = [['open', 'Not checked'], ['done', 'Done'], ['not_done', 'Not done'], ['carried', 'Carry over']];
+  $('rv-prev').innerHTML = x.prev_items.map((p, i) => `<tr class="border-b last:border-0"><td class="py-1.5 pr-3">${esc(p.action || p.kpi || '')}</td><td class="pr-3 text-slate-500">${esc({ rep: 'Rep', manager: 'Sales Manager', team: 'Team' }[p.owner] || '')}</td><td class="pr-3 text-slate-500">${esc(p.due || '')}</td>
+    <td>${canEdit ? `<select data-prev="${i}" class="border border-slate-300 rounded px-2 py-1">${ST.map(([s, l]) => `<option value="${s}" ${p.status === s ? 'selected' : ''}>${l}</option>`).join('')}</select>` : esc((ST.find(s => s[0] === p.status) || ST[0])[1])}</td></tr>`).join('');
+
+  const sel = (i, f, opts, val) => `<select data-i="${i}" data-f="${f}" class="border border-slate-300 rounded px-1.5 py-1 max-w-[11rem]">${opts.map(([v2, l]) => `<option value="${esc(v2)}" ${val === v2 ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>`;
+  const txt = (i, f, val, w, ph = '') => `<input data-i="${i}" data-f="${f}" value="${esc(val || '')}" placeholder="${ph}" class="${w} border border-slate-300 rounded px-2 py-1" />`;
+  const kpiOpts = [['', 'Choose'], ...KPI_ROWS.map(([, l]) => [l, l]), ['Other', 'Other']];
+  $('rv-items').innerHTML = x.items.map((it, i) => canEdit ? `<tr class="border-b last:border-0 align-top"><td class="py-1.5 pr-2">${sel(i, 'kpi', kpiOpts, it.kpi || '')}</td>
+      <td class="pr-2">${sel(i, 'reason', [['', 'Choose'], ...REASONS.map(r => [r, r])], it.reason || '')}</td>
+      <td class="pr-2">${txt(i, 'note', it.note, 'w-48', 'What happened')}</td><td class="pr-2">${txt(i, 'action', it.action, 'w-64', 'e.g. Book 4 meetings with existing clients')}</td>
+      <td class="pr-2">${sel(i, 'owner', [['rep', 'Rep'], ['manager', 'Sales Manager'], ['team', 'Team']], it.owner || 'rep')}</td>
+      <td class="pr-2"><input type="date" data-i="${i}" data-f="due" value="${esc(it.due || '')}" class="border border-slate-300 rounded px-1.5 py-1" /></td>
+      <td><button data-del="${i}" class="text-slate-400 hover:text-red-700 print:hidden">✕</button></td></tr>`
+    : `<tr class="border-b last:border-0"><td class="py-1.5 pr-2">${esc(it.kpi || '')}</td><td class="pr-2">${esc(it.reason || '')}</td><td class="pr-2">${esc(it.note || '')}</td><td class="pr-2">${esc(it.action || '')}</td><td class="pr-2">${esc({ rep: 'Rep', manager: 'Sales Manager', team: 'Team' }[it.owner] || '')}</td><td class="pr-2">${esc(it.due || '')}</td><td></td></tr>`).join('')
+    || '<tr><td class="py-3 text-slate-500" colspan="7">Nothing behind plan this month.</td></tr>';
+  $('rv-add').hidden = !canEdit;
+  $('rv-rep-comment').value = x.review?.rep_comment || ''; $('rv-rep-comment').disabled = !canEdit;
+  $('rv-mgr-comment').value = x.review?.manager_comment || ''; $('rv-mgr-comment').disabled = !(canEdit && x.can.manager);
+  $('rv-save').hidden = !canEdit;
+
+  const st = locked ? ['Signed by both and locked', 'bg-green-50 border-green-500 text-green-800'] : (x.signed.rep || x.signed.manager) ? ['Waiting for the second sign-off', 'bg-orange-50 border-orange-400 text-orange-800'] : [x.review ? 'Draft: not signed' : 'Not started: the rep fills in "Why" and actions first', 'bg-slate-50 border-slate-300 text-slate-700'];
+  $('rv-status').innerHTML = `<div class="rounded-lg border-l-4 px-4 py-2 text-sm ${st[1]}">${st[0]}${x.review?.updated ? ` · last changed ${new Date(x.review.updated.at).toLocaleString('en-ZA')} by ${esc(x.review.updated.by)}` : ''}</div>`;
+  const sig = (who, sgn, can, as) => `<div class="flex-1 min-w-[14rem] rounded-lg border p-3"><div class="text-xs text-slate-500">${who}</div>
+    ${sgn ? `<div class="font-semibold text-green-700">Signed by ${esc(sgn.by)}</div><div class="text-xs text-slate-500">${new Date(sgn.at).toLocaleString('en-ZA')}</div>`
+      : can && x.review ? `<button data-rsign="${as}" class="mt-1 bg-plum hover:bg-plum-dark text-white text-sm font-semibold rounded-lg px-3 py-1.5 print:hidden">I agree to these actions</button>` : '<div class="text-slate-400">Not signed</div>'}</div>`;
+  $('rv-sign').innerHTML = `<h3 class="font-semibold mb-2">Sign-off</h3><div class="flex flex-wrap gap-3">${sig('Sales rep', x.signed.rep, x.can.sign_rep, 'rep')}${sig('Sales Manager', x.signed.manager, x.can.sign_manager, 'manager')}</div>
+    ${locked && x.can.manager ? '<button id="rv-reopen" class="mt-3 text-sm text-slate-500 hover:text-red-700 print:hidden">Reopen review</button>' : ''}`;
+
+  document.querySelectorAll('#rv-items [data-i]').forEach(el => el.onchange = el.oninput = () => { x.items[+el.dataset.i][el.dataset.f] = el.value; });
+  document.querySelectorAll('#rv-items [data-del]').forEach(b => b.onclick = () => { x.items.splice(+b.dataset.del, 1); drawReview(); });
+  document.querySelectorAll('#rv-prev [data-prev]').forEach(el => el.onchange = () => {
+    const p = x.prev_items[+el.dataset.prev]; p.status = el.value;
+    if (el.value === 'carried' && !x.items.some(it => it.from_item_id === p.id)) { x.items.push({ kpi: p.kpi, reason: p.reason, note: 'Carried over', action: p.action, owner: p.owner, due: '', status: 'open', from_item_id: p.id }); drawReview(); }
+  });
+  document.querySelectorAll('[data-rsign]').forEach(b => b.onclick = async () => {
+    if (!confirm('Sign this review? You confirm the actions were discussed and agreed.')) return;
+    try { await api('/api/review/sign', { method: 'POST', body: JSON.stringify({ rep: x.rep.id, month: x.month, as: b.dataset.rsign }) }); await renderReview(); } catch (e) { showError(e.message); }
+  });
+  if ($('rv-reopen')) $('rv-reopen').onclick = async () => { if (!confirm('Reopen? Both signatures will be cleared.')) return; await api('/api/review/reopen', { method: 'POST', body: JSON.stringify({ rep: x.rep.id, month: x.month }) }); await renderReview(); };
+}
+$('rv-add').onclick = () => { rv.items.push({ kpi: '', reason: '', note: '', action: '', owner: 'rep', due: '', status: 'open' }); drawReview(); };
+$('rv-save').onclick = async () => {
+  $('rv-msg').textContent = 'Saving…';
+  try {
+    await api('/api/review', { method: 'PUT', body: JSON.stringify({ rep: rv.rep.id, month: rv.month, rep_comment: $('rv-rep-comment').value, manager_comment: $('rv-mgr-comment').value,
+      items: rv.items, prev_items: rv.prev_items.map(p => ({ id: p.id, status: p.status })) }) });
+    $('rv-msg').textContent = 'Saved. Any earlier signatures were cleared.'; await renderReview();
+  } catch (e) { $('rv-msg').textContent = e.message; }
+};
+$('rv-rep').onchange = () => renderReview();
+$('rv-month').onchange = () => renderReview();
+$('rv-print').onclick = () => window.print();
 
 // ---------- drill-down
 async function openDrill(metric, title, month = state.month) {

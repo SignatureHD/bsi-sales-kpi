@@ -520,6 +520,110 @@ app.post('/api/plan/reopen', auth, managerOnly, async (req, res, next) => {
   } catch (e) { next(e); }
 });
 
+// ---------- monthly review: scorecard vs plan, why + actions, follow-up of last month, two sign-offs
+const monthIso = m => `${m}-01`;
+const prevMonth = m => { const d = new Date(`${m}-01T00:00:00Z`); d.setUTCMonth(d.getUTCMonth() - 1); return d.toISOString().slice(0, 7); };
+async function loadReview(rep, m) {
+  const { data: review } = await db.from('reviews').select('*').eq('crm_user_id', rep).eq('month', monthIso(m)).maybeSingle();
+  const { data: items } = review ? await db.from('review_items').select('*').eq('review_id', review.id).order('position') : { data: [] };
+  return { review, items: items || [] };
+}
+
+app.get('/api/review', auth, async (req, res, next) => {
+  try {
+    const rep = String(req.query.rep || req.user.rep?.crm_user_id || '');
+    const m = validMonth(req.query.month);
+    if (!rep || !canSeeRep(req, rep)) return res.status(403).json({ error: 'Not your review' });
+    const data = await loadAll();
+    const year = m.slice(0, 4), mm = Number(m.slice(5, 7)), q0 = Math.floor((mm - 1) / 3) * 3 + 1;
+    const per = {};
+    for (let k = 1; k <= mm; k++) {
+      const mk = `${year}-${String(k).padStart(2, '0')}`;
+      const c = compute(data, { owners: [rep], month: mk });
+      per[mk] = {
+        invoiced: [c.measures.invoiced.value, c.measures.invoiced.target],
+        signed: [c.activity.won_value_zar, null],
+        meetings: [c.measures.meetings.value, c.measures.meetings.target],
+        proposals: [c.measures.proposals.value, c.measures.proposals.target],
+        small_quotes: [c.measures.small_quotes.value, c.measures.small_quotes.target],
+        added: [c.activity.new_opportunities, null],
+      };
+      if (mk === m) per.current = c;
+    }
+    const keys = Object.keys(per).filter(k => k !== 'current');
+    const agg = list => Object.fromEntries(['invoiced', 'signed', 'meetings', 'proposals', 'small_quotes', 'added'].map(kpi =>
+      [kpi, list.reduce((a, mk) => [a[0] + per[mk][kpi][0], per[mk][kpi][1] == null ? null : (a[1] || 0) + per[mk][kpi][1]], [0, null])]));
+    const c = per.current;
+    const { review, items } = await loadReview(rep, m);
+    const prev = await loadReview(rep, prevMonth(m));
+    const repRow = data.reps.find(x => x.crm_user_id === rep);
+    res.json({
+      rep: { id: rep, name: repRow?.name || rep }, month: m, quarter: `Q${Math.floor((mm - 1) / 3) + 1} ${year}`,
+      score: { month: agg([m]), quarter: agg(keys.filter(k => Number(k.slice(5)) >= q0)), year: agg(keys) },
+      coverage: c.measures.coverage, stale: c.warnings.stale, discovery_old: c.warnings.discovery_over_30_days, ratios: c.ratios,
+      review: review ? { rep_comment: review.rep_comment || '', manager_comment: review.manager_comment || '', updated: { at: review.updated_at, by: review.updated_by } } : null,
+      items, prev_items: prev.items, prev_month: prevMonth(m),
+      signed: { rep: review?.rep_signed_at ? { at: review.rep_signed_at, by: review.rep_signed_by } : null, manager: review?.manager_signed_at ? { at: review.manager_signed_at, by: review.manager_signed_by } : null },
+      can: { edit: canEditRep(req, rep), manager: req.user.isManager, sign_rep: req.user.rep?.crm_user_id === rep, sign_manager: req.user.isManager },
+    });
+  } catch (e) { next(e); }
+});
+
+app.put('/api/review', auth, async (req, res, next) => {
+  try {
+    const { rep, month, rep_comment, manager_comment, items = [], prev_items = [] } = req.body || {};
+    const m = validMonth(month);
+    if (!rep || !canEditRep(req, rep)) return res.status(403).json({ error: 'Not your review' });
+    const { review: existing } = await loadReview(rep, m);
+    if (existing?.rep_signed_at && existing?.manager_signed_at) return res.status(400).json({ error: 'This review is signed and locked. The Sales Manager can reopen it.' });
+    const row = { crm_user_id: rep, month: monthIso(m), updated_at: new Date().toISOString(), updated_by: req.user.email,
+      rep_signed_at: null, rep_signed_by: null, manager_signed_at: null, manager_signed_by: null,
+      rep_comment: String(rep_comment ?? existing?.rep_comment ?? '').slice(0, 2000) };
+    row.manager_comment = req.user.isManager ? String(manager_comment || '').slice(0, 2000) : (existing?.manager_comment || null);
+    const { data: review, error } = await db.from('reviews').upsert(row, { onConflict: 'crm_user_id,month' }).select().single();
+    if (error) throw error;
+    await db.from('review_items').delete().eq('review_id', review.id);
+    const clean = items.slice(0, 50).map((it, i) => ({ review_id: review.id, position: i,
+      kpi: String(it.kpi || '').slice(0, 60) || null, reason: String(it.reason || '').slice(0, 120) || null, note: String(it.note || '').slice(0, 500) || null,
+      action: String(it.action || '').slice(0, 500) || null, owner: ['rep', 'manager', 'team'].includes(it.owner) ? it.owner : 'rep',
+      due: /^\d{4}-\d{2}-\d{2}$/.test(it.due || '') ? it.due : null, status: ['open', 'done', 'not_done', 'carried'].includes(it.status) ? it.status : 'open',
+      from_item_id: Number(it.from_item_id) || null }));
+    if (clean.length) { const { error: e2 } = await db.from('review_items').insert(clean); if (e2) throw e2; }
+    // Follow-up on last month's actions.
+    const prev = await loadReview(rep, prevMonth(m));
+    for (const p of prev_items) {
+      if (!prev.items.some(x => x.id === p.id) || !['open', 'done', 'not_done', 'carried'].includes(p.status)) continue;
+      await db.from('review_items').update({ status: p.status }).eq('id', p.id);
+    }
+    res.json({ ok: true });
+  } catch (e) { next(e); }
+});
+
+app.post('/api/review/sign', auth, async (req, res, next) => {
+  try {
+    const { rep, month, as } = req.body || {};
+    const { review } = await loadReview(rep, validMonth(month));
+    if (!review) return res.status(400).json({ error: 'Save the review first' });
+    const patch = {};
+    if (as === 'rep' && req.user.rep?.crm_user_id === rep) Object.assign(patch, { rep_signed_at: new Date().toISOString(), rep_signed_by: req.user.email });
+    else if (as === 'manager' && req.user.isManager) Object.assign(patch, { manager_signed_at: new Date().toISOString(), manager_signed_by: req.user.email });
+    else return res.status(403).json({ error: 'You cannot sign this as ' + as });
+    const { error } = await db.from('reviews').update(patch).eq('id', review.id);
+    if (error) throw error;
+    res.json({ ok: true });
+  } catch (e) { next(e); }
+});
+
+app.post('/api/review/reopen', auth, managerOnly, async (req, res, next) => {
+  try {
+    const { rep, month } = req.body || {};
+    const { error } = await db.from('reviews').update({ rep_signed_at: null, rep_signed_by: null, manager_signed_at: null, manager_signed_by: null })
+      .eq('crm_user_id', rep).eq('month', monthIso(validMonth(month)));
+    if (error) throw error;
+    res.json({ ok: true });
+  } catch (e) { next(e); }
+});
+
 app.post('/api/sync', auth, managerOnly, async (req, res, next) => {
   try { const r = await syncAll(db); bust(); res.json(r); } catch (e) { next(e); }
 });
