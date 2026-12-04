@@ -6,7 +6,7 @@ const path = require('path');
 const express = require('express');
 const { createClient } = require('@supabase/supabase-js');
 const { syncAll, dealUrl, runJobs, checkAccess } = require('./lib/crm');
-const { compute, drill, drillPeople, schedule, PCT_COMPLETE, STATUS } = require('./lib/kpi');
+const { compute, drill, drillPeople, workList, schedule, PCT_COMPLETE, STATUS } = require('./lib/kpi');
 const { syncFunnel, funnelStatus } = require('./lib/funnel');
 
 const {
@@ -646,6 +646,29 @@ app.post('/api/review/reopen', auth, managerOnly, async (req, res, next) => {
 
 app.post('/api/sync', auth, managerOnly, async (req, res, next) => {
   try { const r = await syncAll(db); bust(); res.json(r); } catch (e) { next(e); }
+});
+
+// The rep's work list (contacts tagged prospect, lead or prequalified, still being worked).
+app.get('/api/worklist', auth, async (req, res, next) => {
+  try {
+    const data = await loadAll();
+    const rn = Object.fromEntries(data.reps.map(r => [r.crm_user_id, r.name]));
+    const base = process.env.CRM_APP_URL || 'https://login.signatureai.co.za';
+    res.json(workList(data, owners(req, req.query.scope || 'me')).map(r => ({ ...r, rep: rn[r.owner] || 'Unassigned',
+      url: `${base}/v2/location/${process.env.CRM_LOCATION_ID}/contacts/detail/${r.contact_id}` })));
+  } catch (e) { next(e); }
+});
+
+// After a rep's list is cleaned up: tags already on their contacts stay, but stop counting as this month's new work.
+app.post('/api/prospects/mark-existing', auth, managerOnly, async (req, res, next) => {
+  try {
+    let q = db.from('prospects').update({ existing_at: new Date().toISOString() }).not('contact_id', 'is', null);
+    if (req.body?.owner) q = q.eq('owner_crm_user_id', String(req.body.owner));
+    const { error } = await q;
+    if (error) throw error;
+    bust();
+    res.json({ ok: true });
+  } catch (e) { next(e); }
 });
 
 app.get('/api/crm-check', auth, managerOnly, async (req, res, next) => {

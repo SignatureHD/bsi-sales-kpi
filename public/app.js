@@ -238,8 +238,39 @@ $('detail-toggle').onclick = () => {
   $('detail-toggle').textContent = open ? 'Less detail ▴' : 'More detail ▾';
 };
 
+// Work list: who the rep is working, coldest first.
+state.wlStage = state.wlStage || 'All';
+async function renderWorkList() {
+  const el = $('worklist-block');
+  let rows;
+  try { rows = await api(`/api/worklist?scope=${encodeURIComponent(scope())}`); } catch (e) { el.innerHTML = ''; return; }
+  const team = rows.some(r => r.owner !== rows[0]?.owner) || (state.view === 'team' && !state.rep);
+  const count = s => s === 'All' ? rows.length : rows.filter(r => r.stage === s).length;
+  const shown = state.wlStage === 'All' ? rows : rows.filter(r => r.stage === state.wlStage);
+  const ago = d => { if (!d) return '<span class="text-orange-600">Never</span>'; const n = Math.floor((Date.now() - new Date(d)) / 864e5); return n <= 0 ? 'Today' : n === 1 ? 'Yesterday' : `${n} days ago`; };
+  const chip = s => `<button data-wl="${s}" class="px-3 py-1 rounded-md text-sm ${state.wlStage === s ? 'bg-white shadow text-plum font-semibold' : 'text-slate-600'}">${s} <span class="text-xs text-slate-400">${count(s)}</span></button>`;
+  el.innerHTML = `
+    <div class="flex flex-wrap items-center justify-between gap-3 mb-3">
+      <div class="font-semibold">Work list <span class="text-sm font-normal text-slate-500">who is being worked, from prospect to prequalified</span></div>
+      <div class="flex bg-slate-100 rounded-lg p-1">${['All', 'Prospect', 'Lead', 'Prequalified'].map(chip).join('')}</div>
+    </div>
+    ${shown.length ? `<div class="overflow-x-auto"><table class="w-full text-sm">
+      <thead class="text-left text-slate-500 border-b"><tr><th class="py-2 pr-3">Contact</th><th class="pr-3">Company</th>${team ? '<th class="pr-3">Rep</th>' : ''}<th class="pr-3">Stage</th><th class="pr-3 text-right">Calls</th><th class="pr-3">Last touch</th><th class="pr-3">Last outcome</th><th></th></tr></thead>
+      <tbody>${shown.map(r => `<tr class="border-b last:border-0 align-top ${r.cold ? 'bg-orange-50' : ''}">
+        <td class="py-2 pr-3 font-medium">${esc(r.name || '')}${r.inbound ? ' <span class="text-xs text-slate-400">inbound</span>' : ''}</td>
+        <td class="pr-3">${esc(r.company || '')}</td>${team ? `<td class="pr-3">${esc(r.rep)}</td>` : ''}
+        <td class="pr-3">${esc(r.stage)}</td><td class="pr-3 text-right num">${r.calls}</td>
+        <td class="pr-3 whitespace-nowrap ${r.cold ? 'text-orange-700 font-semibold' : ''}">${ago(r.last_touch)}</td>
+        <td class="pr-3 text-slate-600">${esc(r.last_outcome || '')}</td>
+        <td><a href="${esc(r.url)}" target="_blank" rel="noopener" class="text-plum hover:underline whitespace-nowrap">Open in CRM ›</a></td></tr>`).join('')}</tbody></table></div>
+      <div class="text-xs text-slate-500 mt-2">Orange: no call, email or note in 14 days. Add a "Call:" note on the contact after every Linkus call.</div>`
+    : '<div class="text-sm text-slate-500">Nobody here yet. Tag contacts prospect, lead or prequalified in the CRM and they appear here within 10 minutes.</div>'}`;
+  el.querySelectorAll('[data-wl]').forEach(b => b.onclick = () => { state.wlStage = b.dataset.wl; renderWorkList(); });
+}
+
 function renderKpis(k) {
   renderMonthStrip(k);
+  renderWorkList();
   renderPipelineBlock(k);
   renderActivityBlock(k);
   renderGap(k);
@@ -799,6 +830,13 @@ $('access-form').addEventListener('submit', async e => {
 
 async function renderData() {
   const d = await api('/api/data-status');
+  $('existing-rep').innerHTML = '<option value="">All reps</option>' + (me.reps || []).map(r => `<option value="${esc(r.id)}">${esc(r.name)}</option>`).join('');
+  $('mark-existing').onclick = async () => {
+    const who = $('existing-rep').selectedOptions[0].textContent;
+    if (!confirm(`Mark the tags already on ${who}'s contacts as existing? They stay on the work list but stop counting as new this month.`)) return;
+    try { await api('/api/prospects/mark-existing', { method: 'POST', body: JSON.stringify({ owner: $('existing-rep').value || null }) }); $('existing-msg').textContent = 'Done.'; }
+    catch (e) { $('existing-msg').textContent = e.message; }
+  };
   $('data-crm').textContent = d.lastSync?.finished_at
     ? `${d.deals} deals in the BSI Sales FY27 pipeline. Last refreshed ${new Date(d.lastSync.finished_at).toLocaleString('en-ZA')}${d.lastSync.error ? ' (with an error: ' + d.lastSync.error + ')' : ''}. Refreshes every 10 minutes.`
     : 'Not refreshed yet.';

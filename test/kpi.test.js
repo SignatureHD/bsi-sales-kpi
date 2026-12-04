@@ -132,4 +132,12 @@ assert.deepStrictEqual(drill(data, { month: '2027-01', metric: 'small_quotes', t
 assert.deepStrictEqual(drill(data, { month: '2027-01', metric: 'proposals', today, from: new Date('2027-01-11'), to: new Date('2027-01-18') }).map(o => o.id), ['o1']);
 assert.deepStrictEqual(drill(data, { month: '2027-01', metric: 'proposals', today, from: new Date('2027-01-01'), to: new Date('2027-01-08') }).map(o => o.id), []);
 
+// Work list and "marked as existing"
+const { workList } = require('../lib/kpi');
+const wl = workList({ ...fd, prospects: fd.prospects.map(p => ({ ...p, tags: p.not_fit_at ? ['not a fit'] : p.lead_at ? ['prospect', 'lead'] : ['prospect'] })) }, [A], today);
+assert.deepStrictEqual(wl.map(r => [r.name, r.stage, r.cold, r.calls]), [['Y', 'Prospect', true, 0], ['X', 'Lead', false, 1]]);
+const ex = compute({ ...fd, prospects: fd.prospects.map(p => ({ ...p, existing_at: '2027-01-10' })) }, { month: '2027-01', today });
+assert.strictEqual(ex.finding.prospects, 0, 'tagged before the clean-up: not new');
+assert.strictEqual(ex.finding.leads, 0);
+
 console.log('All KPI tests passed');
