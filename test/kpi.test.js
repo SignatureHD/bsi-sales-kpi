@@ -116,8 +116,8 @@ const f = needsFor(364000, { large_share: rv(1), avg_deal_zar: rv(364000), win_r
 assert.ok(Math.abs(f.prospects - 1 / 0.29 / 0.39 / 0.38) < 1e-9);
 assert.strictEqual(f.attempts_per_day, 12);
 const fd = { ...data, prospects: [
-  { contact_id: 'c1', owner_crm_user_id: A, name: 'X', prospect_at: '2027-01-05', lead_at: '2027-01-07', last_touch_at: '2027-01-20' },
-  { contact_id: 'c2', owner_crm_user_id: A, name: 'Y', prospect_at: '2026-12-01', last_touch_at: '2026-12-02' },
+  { contact_id: 'c1', owner_crm_user_id: A, name: 'X', tags: ['prospect', 'lead'], prospect_at: '2027-01-05', lead_at: '2027-01-07', last_touch_at: '2027-01-20' },
+  { contact_id: 'c2', owner_crm_user_id: A, name: 'Y', tags: ['prospect'], prospect_at: '2026-12-01', last_touch_at: '2026-12-02' },
   { contact_id: 'c3', owner_crm_user_id: B, name: 'Z', prospect_at: '2026-12-01', not_fit_at: '2026-12-05' },
 ], touches: [{ id: 'n1', contact_id: 'c1', owner_crm_user_id: A, kind: 'call_note', at: '2027-01-20' }] };
 const fc = compute(fd, { month: '2027-01', today });
