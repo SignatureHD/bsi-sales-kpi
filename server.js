@@ -7,7 +7,7 @@ const express = require('express');
 const { createClient } = require('@supabase/supabase-js');
 const { syncAll, dealUrl, runJobs, checkAccess } = require('./lib/crm');
 const { compute, drill, drillPeople, workList, schedule, PCT_COMPLETE, STATUS } = require('./lib/kpi');
-const { syncFunnel, funnelStatus } = require('./lib/funnel');
+const { syncFunnel, funnelStatus, tagCounts } = require('./lib/funnel');
 
 const {
   PORT = 3000,
@@ -701,4 +701,9 @@ setTimeout(async () => {
   try { for (const c of await checkAccess()) console.log(`crm access ${c.label}: ${c.ok ? 'ok ' + JSON.stringify(c.sample).slice(0, 1500) : 'NO ' + c.error}`); }
   catch (e) { console.error('crm access check failed', e.message); }
 }, 3_000);
+// Tag clean-up check: contacts per tag (TAG_AUDIT = comma-separated tag names).
+if (process.env.TAG_AUDIT) setTimeout(async () => {
+  const r = await tagCounts(process.env.TAG_AUDIT.split(',').map(t => t.trim()).filter(Boolean));
+  for (const [t, v] of Object.entries(r)) console.log(`tag audit "${t}": ${v.error ? 'ERROR ' + v.error : v.count + ' contacts, e.g. ' + v.sample.join('; ')}`);
+}, 8_000);
 setInterval(tick, every);
