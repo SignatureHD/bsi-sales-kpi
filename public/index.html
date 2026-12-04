@@ -96,8 +96,6 @@
           <div id="pipeline-block" role="button" tabindex="0" class="rounded-xl border-2 p-5 cursor-pointer"></div>
           <div id="activity-block" class="bg-white rounded-xl border border-slate-200 p-5"></div>
         </div>
-        <!-- Work list: who the rep is working, from prospect to prequalified -->
-        <div id="worklist-block" class="bg-white rounded-xl border border-slate-200 p-5"></div>
 
         <div class="text-center">
           <button id="detail-toggle" class="text-sm font-semibold text-plum border border-plum/40 rounded-lg px-4 py-2 hover:bg-plum-light">More detail ▾</button>
@@ -165,6 +163,21 @@
         </div>
 
         </div>
+      </div>
+
+      <!-- Work list: who is being worked, from prospect to prequalified -->
+      <div id="view-worklist" hidden class="space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 class="text-xl font-bold">Work list</h2>
+            <p class="text-sm text-slate-500">Everyone tagged prospect, lead or prequalified who is still being worked. Orange: no call, email or note in 14 days.</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <select id="wl-rep" class="border border-slate-300 rounded-lg px-2 py-1.5 text-sm bg-white"></select>
+            <input id="wl-search" type="search" placeholder="Search name or company" class="border border-slate-300 rounded-lg px-3 py-1.5 text-sm bg-white w-56" />
+          </div>
+        </div>
+        <div id="wl-body" class="bg-white rounded-xl border border-slate-200 p-5"></div>
       </div>
 
       <!-- Yearly KPI plan -->

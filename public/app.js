@@ -54,6 +54,7 @@ function renderTabs() {
   const tabs = [];
   if (me.crmUserId) tabs.push(['me', 'My figures']);
   if (me.canSeeTeam) tabs.push(['team', 'Team']);
+  if (me.crmUserId || me.canSeeTeam) tabs.push(['worklist', 'Work list']);
   if (me.crmUserId || me.canSeeTeam) tabs.push(['plan', 'Plan'], ['review', 'Review']);
   $('tabs').innerHTML = tabs.map(([k, label]) =>
     `<button data-tab="${k}" class="px-3 py-1.5 rounded-md ${state.view === k ? 'bg-white shadow text-plum font-semibold' : 'text-slate-600'}">${label}</button>`).join('');
@@ -68,7 +69,8 @@ function scope() { return state.view === 'team' ? (state.rep || 'team') : 'me'; 
 async function refresh() {
   showError('');
   renderTabs();
-  $('view-kpis').hidden = ['settings', 'plan', 'review'].includes(state.view);
+  $('view-kpis').hidden = ['settings', 'plan', 'review', 'worklist'].includes(state.view);
+  $('view-worklist').hidden = state.view !== 'worklist';
   $('view-review').hidden = state.view !== 'review';
   $('view-settings').hidden = state.view !== 'settings';
   $('view-plan').hidden = state.view !== 'plan';
@@ -76,6 +78,7 @@ async function refresh() {
     if (state.view === 'settings') return await renderSettings();
     if (state.view === 'plan') return await renderPlan();
     if (state.view === 'review') return await renderReview();
+    if (state.view === 'worklist') return await renderWorkList();
     const [k, t, x] = await Promise.all([
       api(`/api/kpis?scope=${encodeURIComponent(scope())}&month=${state.month}`),
       api(`/api/trend?scope=${encodeURIComponent(scope())}&month=${state.month}`),
@@ -203,11 +206,12 @@ function renderActivityBlock(k) {
       + row('Proposals sent (R100k+)', m.proposals.value, m.proposals.target, 'proposals', 'Proposals sent (R100k+)')
       + row('Small quotes sent', m.small_quotes.value, m.small_quotes.target, 'small_quotes', 'Small quotes sent')}
     ${!m.meetings.calendar_ready ? '<div class="text-xs text-orange-600 mt-1">Meetings count once the "New meeting" and "Client meeting" calendars exist in the CRM.</div>' : ''}
+    <div id="wl-summary" role="button" tabindex="0" class="flex items-center justify-between py-2 border-b cursor-pointer hover:bg-slate-50 -mx-2 px-2 rounded text-sm"></div>
     <div data-metric="cold" data-title="Gone cold: no call, email or note in 14 days" role="button" tabindex="0" class="flex items-center justify-between py-2 border-b cursor-pointer hover:bg-slate-50 -mx-2 px-2 rounded">
       <span>Gone cold (no touch in 14 days)</span><span class="font-bold num ${f.gone_cold ? 'text-orange-600' : 'text-green-700'}">${num(f.gone_cold)}</span></div>
     <div data-metric="stale" data-title="Deals with no next step" role="button" tabindex="0" class="flex items-center justify-between py-2 cursor-pointer hover:bg-slate-50 -mx-2 px-2 rounded">
       <span>Deals with no next step</span><span class="font-bold num ${stale ? 'text-red-700' : 'text-green-700'}">${num(stale)}${stale ? ' <span class="font-normal">fix today</span>' : ''}</span></div>`;
-  $('activity-block').querySelectorAll('[data-act]').forEach(b => b.onclick = () => { state.actMode = b.dataset.act; renderActivityBlock(k); bindMetrics(); });
+  $('activity-block').querySelectorAll('[data-act]').forEach(b => b.onclick = () => { state.actMode = b.dataset.act; renderActivityBlock(k); bindMetrics(); renderWorkListSummary(); });
 }
 
 function renderGap(k) {
@@ -238,41 +242,84 @@ $('detail-toggle').onclick = () => {
   $('detail-toggle').textContent = open ? 'Less detail ▴' : 'More detail ▾';
 };
 
-// Work list: who the rep is working, coldest first.
+// Work list page: who is being worked, coldest first.
 state.wlStage = state.wlStage || 'All';
+state.wlSort = state.wlSort || null;
+let wlRows = [];
 async function renderWorkList() {
-  const el = $('worklist-block');
-  let rows;
-  try { rows = await api(`/api/worklist?scope=${encodeURIComponent(scope())}`); } catch (e) { el.innerHTML = ''; return; }
-  const team = rows.some(r => r.owner !== rows[0]?.owner) || (state.view === 'team' && !state.rep);
+  // Who: managers pick a rep or everyone; reps see their own.
+  const pick = $('wl-rep');
+  if (me.canSeeTeam) {
+    if (state.wlRep === undefined) state.wlRep = me.crmUserId || 'team';
+    pick.hidden = false;
+    pick.innerHTML = `<option value="team">Everyone</option>` + (me.reps || []).map(r => `<option value="${esc(r.id)}">${esc(r.name)}</option>`).join('');
+    pick.value = state.wlRep;
+    pick.onchange = () => { state.wlRep = pick.value; renderWorkList(); };
+  } else { pick.hidden = true; state.wlRep = 'me'; }
+  const sc = state.wlRep === me.crmUserId && !me.canSeeTeam ? 'me' : state.wlRep;
+  try { wlRows = await api(`/api/worklist?scope=${encodeURIComponent(sc || 'me')}`); } catch (e) { $('wl-body').textContent = e.message; return; }
+  $('wl-search').oninput = drawWorkList;
+  drawWorkList();
+}
+function drawWorkList() {
+  const el = $('wl-body');
+  const q = ($('wl-search').value || '').trim().toLowerCase();
+  const rows = wlRows.filter(r => !q || `${r.name} ${r.company || ''}`.toLowerCase().includes(q));
+  const team = state.wlRep === 'team';
   const count = s => s === 'All' ? rows.length : rows.filter(r => r.stage === s).length;
-  const shown = state.wlStage === 'All' ? rows : rows.filter(r => r.stage === state.wlStage);
-  const ago = d => { if (!d) return '<span class="text-orange-600">Never</span>'; const n = Math.floor((Date.now() - new Date(d)) / 864e5); return n <= 0 ? 'Today' : n === 1 ? 'Yesterday' : `${n} days ago`; };
+  let shown = state.wlStage === 'All' ? rows : rows.filter(r => r.stage === state.wlStage);
+  if (state.wlSort) {
+    const { key, dir } = state.wlSort;
+    shown = [...shown].sort((a, b) => {
+      const x = a[key] ?? '', y = b[key] ?? '';
+      return (typeof x === 'number' ? x - y : String(x).localeCompare(String(y))) * dir;
+    });
+  }
+  const ago = d => { if (!d) return 'Never'; const n = Math.floor((Date.now() - new Date(d)) / 864e5); return n <= 0 ? 'Today' : n === 1 ? 'Yesterday' : `${n} days ago`; };
   const chip = s => `<button data-wl="${s}" class="px-3 py-1 rounded-md text-sm ${state.wlStage === s ? 'bg-white shadow text-plum font-semibold' : 'text-slate-600'}">${s} <span class="text-xs text-slate-400">${count(s)}</span></button>`;
+  const cold = rows.filter(r => r.cold).length;
+  const th = (key, label, cls = '') => `<th class="py-2 pr-3 ${cls}"><button data-sort="${key}" class="hover:text-plum">${label}${state.wlSort?.key === key ? (state.wlSort.dir > 0 ? ' ▴' : ' ▾') : ''}</button></th>`;
   el.innerHTML = `
     <div class="flex flex-wrap items-center justify-between gap-3 mb-3">
-      <div class="font-semibold">Work list <span class="text-sm font-normal text-slate-500">who is being worked, from prospect to prequalified</span></div>
+      <div class="text-sm text-slate-600">${rows.length} ${rows.length === 1 ? 'person' : 'people'}${cold ? ` · <span class="text-orange-700 font-semibold">${cold} gone cold</span>` : ''}</div>
       <div class="flex bg-slate-100 rounded-lg p-1">${['All', 'Prospect', 'Lead', 'Prequalified'].map(chip).join('')}</div>
     </div>
     ${shown.length ? `<div class="overflow-x-auto"><table class="w-full text-sm">
-      <thead class="text-left text-slate-500 border-b"><tr><th class="py-2 pr-3">Contact</th><th class="pr-3">Company</th>${team ? '<th class="pr-3">Rep</th>' : ''}<th class="pr-3">Stage</th><th class="pr-3 text-right">Calls</th><th class="pr-3">Last touch</th><th class="pr-3">Last outcome</th><th></th></tr></thead>
+      <thead class="text-left text-slate-500 border-b"><tr>${th('name', 'Contact')}${th('company', 'Company')}${team ? th('rep', 'Rep') : ''}${th('stage', 'Stage')}${th('calls', 'Calls', 'text-right')}${th('last_touch', 'Last touch')}<th class="pr-3">Last outcome</th><th></th></tr></thead>
       <tbody>${shown.map(r => `<tr class="border-b last:border-0 align-top ${r.cold ? 'bg-orange-50' : ''}">
         <td class="py-2 pr-3 font-medium">${esc(r.name || '')}${r.inbound ? ' <span class="text-xs text-slate-400">inbound</span>' : ''}</td>
-        <td class="pr-3">${esc(r.company || '')}</td>${team ? `<td class="pr-3">${esc(r.rep)}</td>` : ''}
+        <td class="pr-3">${r.company ? esc(r.company) : '<span class="text-xs text-slate-400">Business Name missing</span>'}</td>${team ? `<td class="pr-3">${esc(r.rep)}</td>` : ''}
         <td class="pr-3">${esc(r.stage)}</td><td class="pr-3 text-right num">${r.calls}</td>
-        <td class="pr-3 whitespace-nowrap ${r.cold ? 'text-orange-700 font-semibold' : ''}">${ago(r.last_touch)}</td>
+        <td class="pr-3 whitespace-nowrap ${r.cold || !r.last_touch ? 'text-orange-700 font-semibold' : ''}">${ago(r.last_touch)}</td>
         <td class="pr-3 text-slate-600">${esc(r.last_outcome || '')}</td>
         <td><a href="${esc(r.url)}" target="_blank" rel="noopener" class="text-plum hover:underline whitespace-nowrap">Open in CRM ›</a></td></tr>`).join('')}</tbody></table></div>
-      <div class="text-xs text-slate-500 mt-2">Orange: no call, email or note in 14 days. Add a "Call:" note on the contact after every Linkus call.</div>`
-    : '<div class="text-sm text-slate-500">Nobody here yet. Tag contacts prospect, lead or prequalified in the CRM and they appear here within 10 minutes.</div>'}`;
-  el.querySelectorAll('[data-wl]').forEach(b => b.onclick = () => { state.wlStage = b.dataset.wl; renderWorkList(); });
+      <div class="text-xs text-slate-500 mt-2">Add a "Call:" note on the contact after every Linkus call. Click a column heading to sort.</div>`
+    : `<div class="text-sm text-slate-500">${q ? 'Nobody matches that search.' : 'Nobody here yet. Tag contacts prospect, lead or prequalified in the CRM and they appear here within 10 minutes.'}</div>`}`;
+  el.querySelectorAll('[data-wl]').forEach(b => b.onclick = () => { state.wlStage = b.dataset.wl; drawWorkList(); });
+  el.querySelectorAll('[data-sort]').forEach(b => b.onclick = () => {
+    const key = b.dataset.sort;
+    state.wlSort = state.wlSort?.key === key ? { key, dir: -state.wlSort.dir } : { key, dir: 1 };
+    drawWorkList();
+  });
+}
+
+// One line on the main screen that opens the Work list page.
+async function renderWorkListSummary() {
+  const el = $('wl-summary');
+  if (!el) return;
+  try {
+    const rows = await api(`/api/worklist?scope=${encodeURIComponent(scope())}`);
+    const cold = rows.filter(r => r.cold).length;
+    el.innerHTML = `<span>Work list: <b class="num">${rows.length}</b> ${rows.length === 1 ? 'person' : 'people'}${cold ? ` · <span class="text-orange-700 font-semibold">${cold} gone cold</span>` : ''}</span><span class="text-plum font-semibold">Open ›</span>`;
+    el.onclick = () => { state.wlRep = state.view === 'team' ? (state.rep || 'team') : (me.crmUserId || 'team'); state.view = 'worklist'; refresh(); };
+  } catch (e) { el.textContent = ''; }
 }
 
 function renderKpis(k) {
   renderMonthStrip(k);
-  renderWorkList();
   renderPipelineBlock(k);
   renderActivityBlock(k);
+  renderWorkListSummary();
   renderGap(k);
   const m = k.measures;
   const label = state.view === 'team' ? (state.rep ? (me.reps.find(r => r.id === state.rep)?.name || 'Rep') : 'Team') : 'My figures';
