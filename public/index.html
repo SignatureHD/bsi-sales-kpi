@@ -166,6 +166,34 @@
       </div>
 
       <!-- Work list: who is being worked, from prospect to prequalified -->
+      <!-- Forecast -->
+      <div id="view-forecast" hidden class="space-y-6">
+        <div class="flex flex-wrap items-center gap-3">
+          <h2 class="text-xl font-bold">Forecast</h2>
+          <span id="fc-note" class="text-sm text-slate-500 mr-auto"></span>
+          <select id="fc-who" class="border border-slate-300 rounded-lg px-2 py-1.5 text-sm bg-white"></select>
+          <div id="fc-period" class="flex gap-1 bg-slate-100 rounded-lg p-1 text-sm"></div>
+          <div id="fc-year-step" hidden class="flex items-center border border-slate-300 rounded-lg bg-white text-sm">
+            <button id="fc-year-prev" type="button" aria-label="Previous year" class="px-3 py-1.5 text-lg leading-none text-slate-600 hover:text-plum">‹</button>
+            <span id="fc-year" class="px-2 py-1.5 font-medium min-w-[4rem] text-center"></span>
+            <button id="fc-year-next" type="button" aria-label="Next year" class="px-3 py-1.5 text-lg leading-none text-slate-600 hover:text-plum">›</button>
+          </div>
+        </div>
+        <div id="fc-verdict" class="rounded-xl border-2 p-5"></div>
+        <div id="fc-summary" class="grid gap-4 grid-cols-2 lg:grid-cols-4"></div>
+        <div id="fc-gp" class="grid gap-4 md:grid-cols-2"></div>
+        <div class="bg-white rounded-xl border border-slate-200 p-5">
+          <h3 class="font-semibold mb-1" id="fc-table-title">Month by month</h3>
+          <p class="text-xs text-slate-500 mb-3">Click a month to see the deals in it.</p>
+          <div class="overflow-x-auto"><table class="w-full text-sm num" id="fc-table"></table></div>
+        </div>
+        <div id="fc-people-wrap" class="bg-white rounded-xl border border-slate-200 p-5">
+          <h3 class="font-semibold mb-3">By person</h3>
+          <div class="overflow-x-auto"><table class="w-full text-sm num" id="fc-people"></table></div>
+        </div>
+        <div id="fc-changes" class="bg-white rounded-xl border border-slate-200 p-5"></div>
+      </div>
+
       <div id="view-worklist" hidden class="space-y-4">
         <div class="flex flex-wrap items-center justify-between gap-3">
           <div>

@@ -9,6 +9,16 @@ Live sales dashboard for the BSI Sales FY27 pipeline (Pipeline 3.0, Nonstop Sale
 - New CRM users appear automatically after the next refresh (every 10 minutes).
 - Invoiced figures come from the `invoices` table (loaded from the finance invoice file).
 
+## Forecast
+
+Everyone signed in sees the Forecast for the whole team and for each person.
+
+- **Next 3 months**: this month and the three after it. **Full year**: January to December (use ‹ › to change year). **Past years**: invoiced against budget per year from the invoice file (load older invoice files under Settings > Data to add years).
+- **Expected** = invoiced for past months; for this month the larger of invoiced and signed deals due; for future months signed deals due (agreements spread as deposit + instalments).
+- **Pipeline** = quoted deals (steps 6-7) in the month they would invoice. It should be 3x the gap to budget. Quoted deals with no close date count in this month and are flagged.
+- **Grow** = new clients. **Protect** = existing clients: the contact has the `Client` tag, or the company invoiced before the deal was created.
+- **What changed this week**: the app copies every deal on Friday from 06:00 (and once at the start as a baseline) into `forecast_snapshots`, then lists deals added, won, lost, moved to another month or changed in value since the last copy. Reps don't submit anything.
+
 ## Run
 
 ```

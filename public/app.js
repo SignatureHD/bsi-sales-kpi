@@ -12,7 +12,7 @@ const cfg = await fetch('/api/config').then(r => r.json());
 const sb = createClient(cfg.supabaseUrl, cfg.supabaseKey);
 let session = (await sb.auth.getSession()).data.session;
 let me = null;
-const state = { view: 'me', rep: '', month: new Date().toISOString().slice(0, 7), section: 'targets', actMode: 'week' };
+const state = { fc: { who: 'team', period: 'next3', year: new Date().getUTCFullYear() }, view: 'me', rep: '', month: new Date().toISOString().slice(0, 7), section: 'targets', actMode: 'week' };
 
 async function api(path, opts = {}) {
   const res = await fetch(path, {
@@ -54,6 +54,7 @@ function renderTabs() {
   const tabs = [];
   if (me.crmUserId) tabs.push(['me', 'My figures']);
   if (me.canSeeTeam) tabs.push(['team', 'Team']);
+  tabs.push(['forecast', 'Forecast']);
   if (me.crmUserId || me.canSeeTeam) tabs.push(['worklist', 'Work list']);
   if (me.crmUserId || me.canSeeTeam) tabs.push(['plan', 'Plan'], ['review', 'Review']);
   $('tabs').innerHTML = tabs.map(([k, label]) =>
@@ -69,7 +70,8 @@ function scope() { return state.view === 'team' ? (state.rep || 'team') : 'me'; 
 async function refresh() {
   showError('');
   renderTabs();
-  $('view-kpis').hidden = ['settings', 'plan', 'review', 'worklist'].includes(state.view);
+  $('view-kpis').hidden = ['settings', 'plan', 'review', 'worklist', 'forecast'].includes(state.view);
+  $('view-forecast').hidden = state.view !== 'forecast';
   $('view-worklist').hidden = state.view !== 'worklist';
   $('view-review').hidden = state.view !== 'review';
   $('view-settings').hidden = state.view !== 'settings';
@@ -79,6 +81,7 @@ async function refresh() {
     if (state.view === 'plan') return await renderPlan();
     if (state.view === 'review') return await renderReview();
     if (state.view === 'worklist') return await renderWorkList();
+    if (state.view === 'forecast') return await renderForecast();
     const [k, t, x] = await Promise.all([
       api(`/api/kpis?scope=${encodeURIComponent(scope())}&month=${state.month}`),
       api(`/api/trend?scope=${encodeURIComponent(scope())}&month=${state.month}`),
@@ -473,6 +476,150 @@ function renderExpected(x) {
       <td class="pr-3 text-right">${rand(a.first)}</td><td class="pr-3 text-right">${rand(a.monthly)}</td>
       <td class="pr-3 whitespace-nowrap">${short(a.start)} – ${short(a.end)}</td>
       <td class="pr-3 text-right">${rand(a.this_year)}</td><td class="pr-3 text-right">${rand(a.later)}</td></tr>`).join('');
+}
+
+// ---------- Forecast: Grow (new clients) and Protect (existing clients), month by month
+const monthName = (m, opts = { month: 'short', year: 'numeric' }) => new Date(`${m}-01T00:00:00Z`).toLocaleString('en-ZA', { ...opts, timeZone: 'UTC' });
+const times = v => v == null ? '–' : v.toFixed(1) + 'x';
+const FC_STATUS = {
+  met: ['Covered', 'bg-green-100 text-green-800'], good: ['On track', 'bg-green-100 text-green-800'],
+  close: ['Close', 'bg-amber-100 text-amber-800'], behind: ['Need more quotes', 'bg-orange-100 text-orange-800'],
+  missed: ['Missed', 'bg-red-100 text-red-800'], none: ['No budget', 'bg-slate-100 text-slate-600'],
+};
+let fcData = null, fcOpen = null;
+
+async function renderForecast() {
+  const f = state.fc;
+  const periods = [['next3', 'Next 3 months'], ['year', 'Full year'], ['past', 'Past years']];
+  $('fc-period').innerHTML = periods.map(([k, l]) => `<button data-p="${k}" class="px-3 py-1 rounded-md ${f.period === k ? 'bg-white shadow text-plum font-semibold' : 'text-slate-600 hover:text-plum'}">${l}</button>`).join('');
+  $('fc-period').querySelectorAll('button').forEach(b => b.onclick = () => { f.period = b.dataset.p; fcOpen = null; renderForecast(); });
+  $('fc-year-step').hidden = f.period !== 'year';
+  $('fc-year').textContent = f.year;
+  $('fc-year-prev').onclick = () => { f.year--; renderForecast(); };
+  $('fc-year-next').onclick = () => { f.year++; renderForecast(); };
+  try {
+    fcData = await api(`/api/forecast?scope=${encodeURIComponent(f.who)}&month=${f.year}-01`);
+  } catch (e) { showError(e.message); return; }
+  const d = fcData;
+  $('fc-who').innerHTML = `<option value="team">Whole team</option>` + d.people.map(p => `<option value="${esc(p.id)}">${esc(p.name)}${p.id === d.me ? ' (me)' : ''}</option>`).join('');
+  $('fc-who').value = f.who;
+  $('fc-who').onchange = () => { f.who = $('fc-who').value; fcOpen = null; renderForecast(); };
+  $('fc-note').textContent = d.changes ? `Snapshot taken ${d.changes.since}` : '';
+  if (f.period === 'past') return drawPast(d);
+  $('fc-table-title').textContent = 'Month by month';
+  const rows = f.period === 'next3' ? d.next3.months : d.year_view.months;
+  const t = f.period === 'next3' ? d.next3.totals : d.year_view.full;
+  const full = t;
+  drawVerdict(t, f.period === 'next3' ? `${monthName(rows[0].month)} to ${monthName(rows[rows.length - 1].month)}` : String(d.year), d);
+  $('fc-summary').innerHTML = [
+    stat(f.period === 'next3' ? 'Budget, this month + next 3' : `Budget ${d.year}`, rand(full.budget)),
+    stat('Expected (invoiced + signed)', rand(full.expected), full.budget ? `${pct(full.expected / full.budget)} of budget` : '', full.budget ? full.expected >= full.budget : null),
+    stat('Gap to budget', rand(full.gap), full.gap > 0 ? 'Still to sign' : 'Budget covered', full.gap <= 0),
+    stat('Pipeline (quotes out)', rand(t.quoted), t.gap > 0 ? `${times(t.coverage)} the gap · want 3x` : '', t.gap > 0 ? t.coverage >= 3 : null),
+  ].join('');
+  const gp = (title, sub, signed, quoted, tone) => `<div class="bg-white rounded-xl border-l-4 ${tone} border border-slate-200 p-5">
+      <div class="font-semibold">${title}</div><div class="text-xs text-slate-500 mb-3">${sub}</div>
+      <div class="grid grid-cols-2 gap-3"><div><div class="text-xs text-slate-500">Signed, to invoice</div><div class="text-2xl font-bold num">${rand(signed)}</div></div>
+      <div><div class="text-xs text-slate-500">Pipeline (quotes out)</div><div class="text-2xl font-bold num">${rand(quoted)}</div></div></div></div>`;
+  $('fc-gp').innerHTML = gp('Grow', 'New clients', t.signed_grow, t.quoted_grow, 'border-l-plum') + gp('Protect', 'Existing clients', t.signed_protect, t.quoted_protect, 'border-l-water');
+  drawMonths(rows, d);
+  drawPeople(d);
+  drawChanges(d.changes);
+}
+
+function drawVerdict(t, label, d) {
+  const want = t.gap * 3, short = Math.max(0, want - t.quoted);
+  let tone, head, body;
+  if (!t.budget) { tone = 'border-slate-200 bg-white'; head = 'No budget entered for this period'; body = 'The Sales Manager sets budgets under Settings.'; }
+  else if (t.gap <= 0) { tone = 'border-green-300 bg-green-50'; head = 'Budget covered by signed deals'; body = `Signed and invoiced deals already cover the budget for ${label}.`; }
+  else if (t.coverage >= 3) { tone = 'border-green-300 bg-green-50'; head = 'On track'; body = `Still to sign ${rand(t.gap)}. Quotes out: ${rand(t.quoted)}, that is ${times(t.coverage)} the gap. Keep closing.`; }
+  else { tone = t.coverage >= 2 ? 'border-amber-300 bg-amber-50' : 'border-orange-300 bg-orange-50';
+    head = `Need ${rand(short)} more in quotes`;
+    body = `Still to sign ${rand(t.gap)} for ${label}. About 1 in 3 quotes signs, so we want ${rand(want)} in quotes. We have ${rand(t.quoted)}. Grow: ${rand(t.quoted_grow)} with new clients. Protect: ${rand(t.quoted_protect)} with existing clients.`; }
+  const nd = d.no_date.count ? `<div class="text-sm text-orange-700 mt-2">${d.no_date.count} quoted deal${d.no_date.count > 1 ? 's' : ''} (${rand(d.no_date.value)}) ${d.no_date.count > 1 ? 'have' : 'has'} no close date, so ${d.no_date.count > 1 ? 'they are' : 'it is'} counted in this month. Add a close date in the CRM.</div>` : '';
+  $('fc-verdict').className = `rounded-xl border-2 p-5 ${tone}`;
+  $('fc-verdict').innerHTML = `<div class="text-lg font-bold">${head}</div><div class="text-sm text-slate-700 mt-1">${body}</div>${nd}`;
+}
+
+function drawMonths(rows, d) {
+  const th = (l, r = true) => `<th class="py-2 pr-3 font-medium ${r ? 'text-right' : ''}">${l}</th>`;
+  const head = `<thead class="text-left text-slate-500 border-b"><tr>${th('Month', false)}${th('Budget')}${th('Invoiced')}${th('Signed, due')}${th('Expected')}${th('Gap')}${th('Quotes: Grow')}${th('Quotes: Protect')}${th('Cover')}${th('', false)}</tr></thead>`;
+  const body = rows.map(r => {
+    const [label, cls] = FC_STATUS[r.status];
+    const open = fcOpen === r.month;
+    const line = `<tr data-m="${r.month}" class="border-b cursor-pointer hover:bg-plum-light/50 ${r.current ? 'font-semibold' : ''} ${r.past ? 'text-slate-500' : ''}">
+      <td class="py-2 pr-3 whitespace-nowrap">${open ? '▾' : '▸'} ${monthName(r.month)}${r.current ? ' <span class="text-xs text-plum">now</span>' : ''}</td>
+      <td class="pr-3 text-right">${rand(r.budget)}</td><td class="pr-3 text-right">${r.invoiced == null ? '' : rand(r.invoiced)}</td>
+      <td class="pr-3 text-right">${r.past ? '' : rand(r.signed)}</td><td class="pr-3 text-right">${rand(r.expected)}</td>
+      <td class="pr-3 text-right ${r.gap > 0 && !r.past ? 'text-orange-700' : ''}">${rand(r.gap)}</td>
+      <td class="pr-3 text-right">${r.past ? '' : rand(r.quoted_grow)}</td><td class="pr-3 text-right">${r.past ? '' : rand(r.quoted_protect)}</td>
+      <td class="pr-3 text-right">${r.past || r.gap <= 0 ? '' : times(r.coverage)}</td>
+      <td class="pr-3"><span class="text-xs px-2 py-0.5 rounded-full whitespace-nowrap ${cls}">${label}</span></td></tr>`;
+    return line + (open ? `<tr><td colspan="10" class="bg-slate-50 p-3">${dealsIn(r.month, d)}</td></tr>` : '');
+  }).join('');
+  const k = x => rows.reduce((a, r) => a + (r[x] || 0), 0);
+  const foot = `<tr class="font-semibold border-t-2"><td class="py-2 pr-3">Total</td><td class="pr-3 text-right">${rand(k('budget'))}</td><td class="pr-3 text-right">${rand(k('invoiced'))}</td><td class="pr-3 text-right">${rand(rows.filter(r => !r.past).reduce((a, r) => a + r.signed, 0))}</td><td class="pr-3 text-right">${rand(k('expected'))}</td><td class="pr-3 text-right">${rand(Math.max(0, k('budget') - k('expected')))}</td><td class="pr-3 text-right">${rand(k('quoted_grow'))}</td><td class="pr-3 text-right">${rand(k('quoted_protect'))}</td><td></td><td></td></tr>`;
+  $('fc-table').innerHTML = head + '<tbody>' + body + foot + '</tbody>';
+  $('fc-table').querySelectorAll('[data-m]').forEach(tr => tr.onclick = () => { fcOpen = fcOpen === tr.dataset.m ? null : tr.dataset.m; drawMonths(rows, d); });
+}
+
+function dealsIn(m, d) {
+  const list = d.deals.map(x => ({ ...x, amount: x.schedule.filter(s => s.month === m).reduce((a, s) => a + s.amount, 0) })).filter(x => x.amount > 0).sort((a, b) => b.amount - a.amount);
+  if (!list.length) return '<div class="text-sm text-slate-500">No signed or quoted deals invoice in this month.</div>';
+  return `<table class="w-full text-sm"><thead class="text-left text-slate-500"><tr><th class="pr-3 py-1">Deal</th><th class="pr-3">Client</th><th class="pr-3">Person</th><th class="pr-3">Status</th><th class="pr-3">Grow / Protect</th><th class="pr-3 text-right">This month</th><th class="pr-3 text-right">Deal value</th><th></th></tr></thead><tbody>` +
+    list.map(x => `<tr class="border-t"><td class="pr-3 py-1">${esc(x.name)}${x.no_date ? ' <span class="text-xs text-orange-700">no close date</span>' : ''}</td><td class="pr-3">${esc(x.company)}</td><td class="pr-3">${esc(x.rep)}</td>
+      <td class="pr-3">${x.status === 'Signed' ? '<span class="text-green-700">Signed</span>' : '<span class="text-orange-600">Quoted</span>'}</td><td class="pr-3">${x.group}</td>
+      <td class="pr-3 text-right">${rand(x.amount)}</td><td class="pr-3 text-right">${rand(x.value)}</td>
+      <td><a href="${esc(x.url)}" target="_blank" rel="noopener" class="text-plum text-xs whitespace-nowrap">Open in CRM ›</a></td></tr>`).join('') + '</tbody></table>';
+}
+
+function drawPeople(d) {
+  $('fc-people-wrap').hidden = !d.by_person;
+  if (!d.by_person) return;
+  const th = (l, r = true) => `<th class="py-2 pr-3 font-medium ${r ? 'text-right' : ''}">${l}</th>`;
+  $('fc-people').innerHTML = `<thead class="text-left text-slate-500 border-b"><tr>${th('Person', false)}${th('This month: expected / budget')}${th('Next 3 months: expected / budget')}${th('Gap')}${th('Quotes')}${th('Cover')}${th(`${d.year}: expected / budget`)}</tr></thead><tbody>` +
+    d.by_person.map(p => {
+      const n = p.next3, cov = n.gap > 0 ? n.coverage : null;
+      const tone = n.gap <= 0 ? 'text-green-700' : cov >= 3 ? 'text-green-700' : cov >= 2 ? 'text-amber-700' : 'text-orange-700';
+      return `<tr data-who="${esc(p.id)}" class="border-b cursor-pointer hover:bg-plum-light/50"><td class="py-2 pr-3 font-medium">${esc(p.name)}</td>
+        <td class="pr-3 text-right">${rand(p.this_month.expected)} / ${rand(p.this_month.budget)}</td>
+        <td class="pr-3 text-right">${rand(n.expected)} / ${rand(n.budget)}</td><td class="pr-3 text-right">${rand(n.gap)}</td>
+        <td class="pr-3 text-right">${rand(n.quoted)}</td><td class="pr-3 text-right font-semibold ${tone}">${n.gap > 0 ? times(cov) : 'Covered'}</td>
+        <td class="pr-3 text-right">${rand(p.year.expected)} / ${rand(p.year.budget)}</td></tr>`;
+    }).join('') + '</tbody>';
+  $('fc-people').querySelectorAll('[data-who]').forEach(tr => tr.onclick = () => { state.fc.who = tr.dataset.who; fcOpen = null; renderForecast(); });
+}
+
+function drawChanges(c) {
+  if (!c) { $('fc-changes').innerHTML = '<h3 class="font-semibold">What changed this week</h3><p class="text-sm text-slate-500 mt-1">The first snapshot is taken today. From Friday you will see what moved since the last snapshot.</p>'; return; }
+  const groups = [
+    ['added', 'Added to pipeline', 'text-green-700'], ['won', 'Won', 'text-green-700'], ['lost', 'Lost or dropped out', 'text-red-700'],
+    ['later', 'Pushed to a later month', 'text-orange-700'], ['earlier', 'Pulled into an earlier month', 'text-green-700'],
+    ['value_up', 'Value went up', 'text-green-700'], ['value_down', 'Value went down', 'text-orange-700'],
+  ];
+  const any = groups.some(([k]) => c.items[k].length);
+  const extra = (k, r) => k === 'later' || k === 'earlier' ? ` · ${monthName(r.from)} → ${monthName(r.to)}` : k.startsWith('value') ? ` · was ${rand(r.was)}, now ${rand(r.value)}` : k === 'lost' && r.now ? ` · ${esc(r.now)}` : '';
+  $('fc-changes').innerHTML = `<h3 class="font-semibold">What changed this week <span class="text-sm font-normal text-slate-500">since ${esc(c.since)}</span></h3>` +
+    (!any ? '<p class="text-sm text-slate-500 mt-1">Nothing moved since the last snapshot.</p>' :
+    `<div class="grid gap-4 md:grid-cols-2 mt-3">` + groups.filter(([k]) => c.items[k].length).map(([k, l, tone]) => {
+      const total = k.startsWith('value') ? c.items[k].reduce((a, r) => a + r.change, 0) : c.items[k].reduce((a, r) => a + r.value, 0);
+      return `<div><div class="text-sm font-semibold ${tone}">${l}: ${rand(total)}</div><ul class="text-sm mt-1 space-y-0.5">` +
+        c.items[k].map(r => `<li><a href="${esc(r.url)}" target="_blank" rel="noopener" class="hover:text-plum">${esc(r.name)}</a> <span class="text-slate-500">${esc(r.rep)} · ${rand(r.value)}${extra(k, r)}</span></li>`).join('') + '</ul></div>';
+    }).join('') + '</div>');
+}
+
+function drawPast(d) {
+  $('fc-gp').innerHTML = ''; $('fc-summary').innerHTML = ''; $('fc-people-wrap').hidden = true;
+  $('fc-verdict').className = 'rounded-xl border-2 p-5 border-slate-200 bg-white';
+  const earliest = d.past.length ? d.past[d.past.length - 1].year : null;
+  $('fc-verdict').innerHTML = `<div class="text-lg font-bold">Past financial years (January to December)</div><div class="text-sm text-slate-700 mt-1">Invoiced against budget, from the invoice file. ${earliest ? `Invoices are loaded from ${earliest}. To add earlier years, load their invoice files under Settings › Data.` : 'No invoices loaded yet.'}</div>`;
+  $('fc-table-title').textContent = 'Year by year';
+  const th = (l, r = true) => `<th class="py-2 pr-3 font-medium ${r ? 'text-right' : ''}">${l}</th>`;
+  $('fc-table').innerHTML = `<thead class="text-left text-slate-500 border-b"><tr>${th('Year', false)}${th('Invoiced')}${th('Budget')}${th('% of budget')}${th('Clients')}${th('Existing clients')}${th('From existing clients')}</tr></thead><tbody>` +
+    d.past.map(y => `<tr class="border-b"><td class="py-2 pr-3 font-medium">${y.year}${y.complete ? '' : ' <span class="text-xs text-plum">to date</span>'}</td>
+      <td class="pr-3 text-right">${rand(y.invoiced)}</td><td class="pr-3 text-right">${y.budget ? rand(y.budget) : '–'}</td><td class="pr-3 text-right">${y.budget ? pct(y.invoiced / y.budget) : '–'}</td>
+      <td class="pr-3 text-right">${y.clients}</td><td class="pr-3 text-right">${y.has_earlier_year ? y.repeat_clients : '–'}</td><td class="pr-3 text-right">${y.has_earlier_year ? rand(y.repeat_value) : '–'}</td></tr>`).join('') + '</tbody>';
+  $('fc-changes').innerHTML = '';
 }
 
 // ---------- yearly KPI plan

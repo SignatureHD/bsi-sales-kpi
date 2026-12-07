@@ -8,6 +8,7 @@ const { createClient } = require('@supabase/supabase-js');
 const { syncAll, dealUrl, runJobs, checkAccess } = require('./lib/crm');
 const { compute, drill, drillPeople, workList, schedule, PCT_COMPLETE, STATUS } = require('./lib/kpi');
 const { syncFunnel, funnelStatus, tagCounts } = require('./lib/funnel');
+const { forecast, changes, takeSnapshot, snapshotDue, saDate } = require('./lib/forecast');
 
 const {
   PORT = 3000,
@@ -165,6 +166,54 @@ app.get('/api/trend', auth, async (req, res, next) => {
         repeat_value: clients.filter(c => c.repeat).reduce((a, c) => a + c.value, 0), new_value: clients.filter(c => !c.repeat).reduce((a, c) => a + c.value, 0),
         repeat_count: clients.filter(c => c.repeat).length },
     });
+  } catch (e) { next(e); }
+});
+
+// Forecast: everyone signed in may see the team and each person (agreed Dec 2026).
+function forecastOwners(req, scope) {
+  if (scope === 'me' || !scope) return req.user.rep ? [req.user.rep.crm_user_id] : null;
+  if (scope === 'team') return null;
+  return [scope];
+}
+
+async function lastSnapshot() {
+  const today = saDate().toISOString().slice(0, 10);
+  const pick = async before => {
+    let q = db.from('forecast_snapshots').select('taken_on').order('taken_on', { ascending: false }).limit(1);
+    if (before) q = q.lt('taken_on', today);
+    const { data, error } = await q;
+    if (error) throw error;
+    return data?.[0]?.taken_on || null;
+  };
+  const day = (await pick(true)) || (await pick(false));
+  if (!day) return null;
+  const { data, error } = await db.from('forecast_snapshots').select('*').eq('taken_on', day);
+  if (error) throw error;
+  return { taken_on: day, rows: data || [] };
+}
+
+app.get('/api/forecast', auth, async (req, res, next) => {
+  try {
+    const data = await loadAll();
+    const scope = req.query.scope || 'team';
+    const own = forecastOwners(req, scope);
+    const month = validMonth(req.query.month);
+    const result = forecast(data, { owners: own, month });
+    const people = data.reps.filter(r => r.active);
+    result.people = people.map(r => ({ id: r.crm_user_id, name: r.name }));
+    result.me = req.user.rep?.crm_user_id || null;
+    if (!own) {
+      result.by_person = people.map(r => {
+        const f = forecast(data, { owners: [r.crm_user_id], month });
+        return { id: r.crm_user_id, name: r.name, this_month: f.next3.months[0], next3: f.next3.totals, year: f.year_view.full };
+      }).filter(p => p.year.budget || p.year.expected || p.next3.quoted);
+    }
+    let snap = null;
+    try { snap = await lastSnapshot(); } catch (e) { console.error('snapshot read failed', e.message); }
+    result.changes = changes(data, snap, { owners: own });
+    result.deals = result.deals.map(d => ({ ...d, url: dealUrl(d.id) }));
+    if (result.changes) for (const list of Object.values(result.changes.items)) list.forEach(d => { d.url = dealUrl(d.id); });
+    res.json(result);
   } catch (e) { next(e); }
 });
 
@@ -694,6 +743,16 @@ async function tick() {
   try { if (await runJobs(db)) await new Promise(r => setTimeout(r, 2000)); } catch (e) { console.error('jobs failed', e); }
   try { await syncAll(db); bust(); } catch (e) { /* logged in syncAll */ }
   try { await syncFunnel(db); bust(); } catch (e) { console.error('funnel sync failed', e); }
+  try { await weeklySnapshot(); } catch (e) { console.error('forecast snapshot failed', e.message); }
+}
+// Friday-morning copy of the pipeline (plus a first one as the baseline), for "What changed this week".
+async function weeklySnapshot() {
+  const { data, error } = await db.from('forecast_snapshots').select('taken_on').order('taken_on', { ascending: false }).limit(1);
+  if (error) throw error;
+  if (!snapshotDue(data?.[0]?.taken_on || null)) return;
+  const { opps } = await loadAll();
+  const r = await takeSnapshot(db, opps);
+  console.log(`forecast snapshot ${r.taken_on}: ${r.rows} deals`);
 }
 setTimeout(tick, 5_000);
 // On start-up, note in the logs what the CRM key can read (scopes), for setup checks.
