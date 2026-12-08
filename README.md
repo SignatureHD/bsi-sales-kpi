@@ -13,10 +13,12 @@ Live sales dashboard for the BSI Sales FY27 pipeline (Pipeline 3.0, Nonstop Sale
 
 Everyone signed in sees the Forecast for the whole team and for each person.
 
-- **Next 3 months**: this month and the three after it. **Full year**: January to December (use ‹ › to change year). **Past years**: invoiced against budget per year from the invoice file (load older invoice files under Settings > Data to add years).
-- **Expected** = invoiced for past months; for this month the larger of invoiced and signed deals due; for future months signed deals due (agreements spread as deposit + instalments).
+- **This month**, **Next 3 months** (this month and the three after it), **Full year** (January to December, ‹ › changes year), **Past years**: invoiced against target per year from the invoice file (load older invoice files under Settings > Data to add years).
+- Four numbers: **Target**, **Closed won**, **Pipeline**, **Coverage** (pipeline ÷ what's still missing; aim for 3x). A Gong-style **Team** board shows the same per person.
+- **Closed won** = invoiced for past months; for this month the larger of invoiced and won deals due; for future months won deals due (agreements spread as deposit + instalments).
 - **Pipeline** = quoted deals (steps 6-7) in the month they would invoice. It should be 3x the gap to budget. Quoted deals with no close date count in this month and are flagged.
-- **Grow** = new clients. **Protect** = existing clients: the contact has the `Client` tag, or the company invoiced before the deal was created.
+- The top line also says how much of the pipeline is with new clients (no `Client` tag on the contact and never invoiced before the deal).
+- Commit / Best case are left out on purpose until the pipeline is clean (review end March 2027).
 - **What changed this week**: the app copies every deal on Friday from 06:00 (and once at the start as a baseline) into `forecast_snapshots`, then lists deals added, won, lost, moved to another month or changed in value since the last copy. Reps don't submit anything.
 
 ## Run
