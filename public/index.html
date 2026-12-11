@@ -166,6 +166,39 @@
       </div>
 
       <!-- Work list: who is being worked, from prospect to prequalified -->
+      <!-- Dashboard -->
+      <div id="view-dashboard" hidden class="space-y-6">
+        <div class="flex flex-wrap items-center gap-3">
+          <h2 class="text-xl font-bold">Dashboard</h2>
+          <span id="db-note" class="text-sm text-slate-500 mr-auto"></span>
+          <select id="db-who" class="border border-slate-300 rounded-lg px-2 py-1.5 text-sm bg-white"></select>
+          <div id="db-period" class="flex gap-1 bg-slate-100 rounded-lg p-1 text-sm"></div>
+        </div>
+        <div class="grid gap-6 lg:grid-cols-3">
+          <div class="bg-white rounded-xl border border-slate-200 p-5"><h3 class="font-semibold">Deal status</h3><p class="text-xs text-slate-500">Deals added in the period</p>
+            <div class="flex items-center gap-4 mt-3"><div class="relative h-44 w-44 shrink-0"><canvas id="db-status-chart"></canvas><div id="db-status-mid" class="absolute inset-0 flex items-center justify-center text-3xl font-bold pointer-events-none"></div></div><div id="db-status-legend" class="text-sm space-y-1"></div></div></div>
+          <div class="bg-white rounded-xl border border-slate-200 p-5"><h3 class="font-semibold">Deal value</h3><p class="text-xs text-slate-500">Deals added in the period, by status</p>
+            <div class="h-36 mt-3"><canvas id="db-value-chart"></canvas></div><div id="db-value-total" class="text-center text-sm mt-2"></div></div>
+          <div class="bg-white rounded-xl border border-slate-200 p-5"><h3 class="font-semibold">Win rate</h3><p class="text-xs text-slate-500">Deals added in the period that are won or lost</p>
+            <div class="relative h-40 w-40 mx-auto mt-3 cursor-pointer" id="db-win-wrap"><canvas id="db-win-chart"></canvas><div id="db-win-mid" class="absolute inset-0 flex items-center justify-center text-2xl font-bold pointer-events-none"></div></div><div id="db-win-sub" class="text-center text-sm mt-2"></div></div>
+        </div>
+        <div class="grid gap-6 lg:grid-cols-2">
+          <div class="bg-white rounded-xl border border-slate-200 p-5"><h3 class="font-semibold">Funnel</h3><p class="text-xs text-slate-500">Deals added in the period, and how far each got. Click a bar for the deals.</p><div id="db-funnel" class="mt-3"></div></div>
+          <div class="bg-white rounded-xl border border-slate-200 p-5"><h3 class="font-semibold">Open deals by step</h3><p class="text-xs text-slate-500">Right now</p>
+            <div class="flex items-center gap-4 mt-3"><div class="relative h-48 w-48 shrink-0"><canvas id="db-stage-chart"></canvas><div id="db-stage-mid" class="absolute inset-0 flex items-center justify-center text-3xl font-bold pointer-events-none"></div></div><div id="db-stage-legend" class="text-xs space-y-1"></div></div></div>
+        </div>
+        <div class="bg-white rounded-xl border border-slate-200 p-5"><h3 class="font-semibold">Where deals come from</h3><p class="text-xs text-slate-500">Deals added in the period, by the Source on the deal</p><div class="overflow-x-auto mt-3"><table id="db-sources" class="w-full text-sm num"></table></div></div>
+        <div class="grid gap-6 lg:grid-cols-2">
+          <div class="bg-white rounded-xl border border-slate-200 p-5"><h3 class="font-semibold">Deals needing action</h3><p class="text-xs text-slate-500">Open deals, right now</p><div id="db-action" class="mt-3 text-sm"></div></div>
+          <div class="bg-white rounded-xl border border-slate-200 p-5"><h3 class="font-semibold">Sales speed</h3><p class="text-xs text-slate-500">Deals added in the period that are won</p><div id="db-speed" class="grid grid-cols-3 gap-4 mt-4"></div></div>
+        </div>
+        <h3 class="text-lg font-bold pt-2">KPI and sales tracker</h3>
+        <div class="grid gap-6 lg:grid-cols-2">
+          <div class="bg-white rounded-xl border border-slate-200 p-5"><h3 class="font-semibold">Invoiced against target</h3><p class="text-xs text-slate-500" id="db-inv-sub"></p><div class="h-64 mt-3"><canvas id="db-inv-chart"></canvas></div></div>
+          <div class="bg-white rounded-xl border border-slate-200 p-5"><h3 class="font-semibold">Activity against what's needed</h3><p class="text-xs text-slate-500">Worked back from the target with the Nonstop Sales Boom ratios</p><div id="db-activity" class="mt-3 space-y-3"></div></div>
+        </div>
+      </div>
+
       <!-- Forecast -->
       <div id="view-forecast" hidden class="space-y-6">
         <div class="flex flex-wrap items-center gap-3">

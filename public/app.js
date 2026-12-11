@@ -12,7 +12,7 @@ const cfg = await fetch('/api/config').then(r => r.json());
 const sb = createClient(cfg.supabaseUrl, cfg.supabaseKey);
 let session = (await sb.auth.getSession()).data.session;
 let me = null;
-const state = { fc: { who: 'team', period: 'next3', year: new Date().getUTCFullYear() }, view: 'me', rep: '', month: new Date().toISOString().slice(0, 7), section: 'targets', actMode: 'week' };
+const state = { db: { who: 'team', period: 'month' }, fc: { who: 'team', period: 'next3', year: new Date().getUTCFullYear() }, view: 'me', rep: '', month: new Date().toISOString().slice(0, 7), section: 'targets', actMode: 'week' };
 
 async function api(path, opts = {}) {
   const res = await fetch(path, {
@@ -54,7 +54,7 @@ function renderTabs() {
   const tabs = [];
   if (me.crmUserId) tabs.push(['me', 'My figures']);
   if (me.canSeeTeam) tabs.push(['team', 'Team']);
-  tabs.push(['forecast', 'Forecast']);
+  tabs.push(['dashboard', 'Dashboard'], ['forecast', 'Forecast']);
   if (me.crmUserId || me.canSeeTeam) tabs.push(['worklist', 'Work list']);
   if (me.crmUserId || me.canSeeTeam) tabs.push(['plan', 'Plan'], ['review', 'Review']);
   $('tabs').innerHTML = tabs.map(([k, label]) =>
@@ -70,8 +70,9 @@ function scope() { return state.view === 'team' ? (state.rep || 'team') : 'me'; 
 async function refresh() {
   showError('');
   renderTabs();
-  $('view-kpis').hidden = ['settings', 'plan', 'review', 'worklist', 'forecast'].includes(state.view);
+  $('view-kpis').hidden = ['settings', 'plan', 'review', 'worklist', 'forecast', 'dashboard'].includes(state.view);
   $('view-forecast').hidden = state.view !== 'forecast';
+  $('view-dashboard').hidden = state.view !== 'dashboard';
   $('view-worklist').hidden = state.view !== 'worklist';
   $('view-review').hidden = state.view !== 'review';
   $('view-settings').hidden = state.view !== 'settings';
@@ -82,6 +83,7 @@ async function refresh() {
     if (state.view === 'review') return await renderReview();
     if (state.view === 'worklist') return await renderWorkList();
     if (state.view === 'forecast') return await renderForecast();
+    if (state.view === 'dashboard') return await renderDashboard();
     const [k, t, x] = await Promise.all([
       api(`/api/kpis?scope=${encodeURIComponent(scope())}&month=${state.month}`),
       api(`/api/trend?scope=${encodeURIComponent(scope())}&month=${state.month}`),
@@ -620,6 +622,110 @@ function drawPast(d) {
       <td class="pr-3 text-right">${y.budget ? rand(y.budget) : '–'}</td><td class="pr-3 text-right">${rand(y.invoiced)}</td><td class="pr-3 text-right">${y.budget ? pct(y.invoiced / y.budget) : '–'}</td>
       <td class="pr-3 text-right">${y.clients}</td><td class="pr-3 text-right">${y.has_earlier_year ? y.repeat_clients : '–'}</td></tr>`).join('') + '</tbody>';
   $('fc-changes').innerHTML = '';
+}
+
+// ---------- Dashboard: the CRM-style overview plus the KPI and sales tracker
+const C = { plum: '#83488E', dark: '#5E2F67', water: '#92B5B5', mint: '#A8D5BA', grey: '#CBD5E1', light: '#F3EAF5' };
+const STATUS_C = { open: C.water, won: C.plum, lost: C.grey };
+const STATUS_L = { open: 'Open', won: 'Won', lost: 'Lost or abandoned' };
+const STEP_C = ['#E9DDEC', '#D5BDDA', '#BF9CC6', '#A97BB2', '#83488E', '#6E3C78', '#5E2F67', '#92B5B5', '#6F9C9C'];
+let dbData = null; const dbCharts = {};
+const kR = v => 'R' + (Math.abs(v) >= 1e6 ? (v / 1e6).toFixed(2) + 'm' : Math.round(v / 1e3) + 'k');
+function dbChart(id, cfg) { if (dbCharts[id]) dbCharts[id].destroy(); dbCharts[id] = new Chart($(id), cfg); return dbCharts[id]; }
+
+async function renderDashboard() {
+  const f = state.db;
+  const periods = [['month', 'This month'], ['quarter', 'Last 3 months'], ['year', 'This year'], ['last12', 'Last 12 months']];
+  $('db-period').innerHTML = periods.map(([k, l]) => `<button data-p="${k}" class="px-3 py-1 rounded-md ${f.period === k ? 'bg-white shadow text-plum font-semibold' : 'text-slate-600 hover:text-plum'}">${l}</button>`).join('');
+  $('db-period').querySelectorAll('button').forEach(b => b.onclick = () => { f.period = b.dataset.p; renderDashboard(); });
+  try { dbData = await api(`/api/dashboard?scope=${encodeURIComponent(f.who)}&period=${f.period}`); } catch (e) { showError(e.message); return; }
+  const d = dbData;
+  $('db-who').innerHTML = `<option value="team">Whole team</option>` + d.people.map(p => `<option value="${esc(p.id)}">${esc(p.name)}${p.id === d.me ? ' (me)' : ''}</option>`).join('');
+  $('db-who').value = f.who;
+  $('db-who').onchange = () => { f.who = $('db-who').value; renderDashboard(); };
+  $('db-note').textContent = d.label;
+
+  // Deal status donut
+  $('db-status-mid').textContent = d.created_count;
+  dbChart('db-status-chart', { type: 'doughnut', data: { labels: d.status.map(s => STATUS_L[s.status]), datasets: [{ data: d.status.map(s => s.count), backgroundColor: d.status.map(s => STATUS_C[s.status]), borderWidth: 0 }] },
+    options: { cutout: '68%', plugins: { legend: { display: false } }, onClick: (e, els) => els[0] && showDeals(`${STATUS_L[d.status[els[0].index].status]} deals`, d.status[els[0].index].ids) } });
+  $('db-status-legend').innerHTML = d.status.map(s => `<div class="flex items-center gap-2 cursor-pointer hover:text-plum" data-ids="${s.ids.join(',')}" data-t="${STATUS_L[s.status]} deals"><span class="w-3 h-3 rounded-sm inline-block" style="background:${STATUS_C[s.status]}"></span>${STATUS_L[s.status]}: <b>${s.count}</b></div>`).join('');
+
+  // Deal value bars
+  dbChart('db-value-chart', { type: 'bar', data: { labels: d.status.map(s => STATUS_L[s.status]), datasets: [{ data: d.status.map(s => s.value), backgroundColor: d.status.map(s => STATUS_C[s.status]), borderRadius: 4 }] },
+    options: { indexAxis: 'y', maintainAspectRatio: false, plugins: { legend: { display: false }, tooltip: { callbacks: { label: c => rand(c.parsed.x) } } },
+      scales: { x: { ticks: { callback: kR }, grid: { color: '#EEF1F7' } }, y: { grid: { display: false } } },
+      onClick: (e, els) => els[0] && showDeals(`${STATUS_L[d.status[els[0].index].status]} deals`, d.status[els[0].index].ids) } });
+  $('db-value-total').innerHTML = `Total value <b class="num">${rand(d.created_value)}</b>`;
+
+  // Win rate ring
+  const w = d.win_rate;
+  $('db-win-mid').textContent = w.value == null ? '–' : pct(w.value);
+  dbChart('db-win-chart', { type: 'doughnut', data: { datasets: [{ data: w.value == null ? [0, 1] : [w.value, 1 - w.value], backgroundColor: [C.plum, '#EEF1F7'], borderWidth: 0 }] },
+    options: { cutout: '78%', plugins: { legend: { display: false }, tooltip: { enabled: false } } } });
+  $('db-win-sub').innerHTML = w.closed ? `${w.won} won of ${w.closed} decided · won value <b class="num">${rand(w.won_value)}</b>` : 'No deals won or lost in this period';
+  $('db-win-wrap').onclick = () => showDeals('Deals won or lost', w.ids);
+
+  // Funnel
+  const maxN = Math.max(1, ...d.funnel.map(r => r.count));
+  $('db-funnel').innerHTML = `<table class="w-full text-sm num"><thead class="text-xs text-slate-500"><tr><th></th><th class="text-right font-medium pr-2">Of all</th><th class="text-right font-medium">From step before</th></tr></thead><tbody>` +
+    d.funnel.map((r, i) => `<tr data-ids="${r.ids.join(',')}" data-t="${esc(r.name)}: deals that reached it" class="cursor-pointer hover:opacity-80">
+      <td class="py-1 pr-3 w-full"><div class="rounded text-xs text-white px-2 py-1 whitespace-nowrap overflow-visible" style="width:${Math.max(18, r.count / maxN * 100)}%;background:${STEP_C[i % STEP_C.length]};color:${i < 3 ? '#5E2F67' : '#fff'}">${esc(r.name)} · ${r.count} · ${kR(r.value)}</div></td>
+      <td class="text-right pr-2">${r.cumulative == null ? '–' : pct(r.cumulative)}</td><td class="text-right">${r.next_step == null ? '–' : pct(r.next_step)}</td></tr>`).join('') + '</tbody></table>';
+
+  // Open deals by step
+  const st = d.stages.filter(s => s.count);
+  $('db-stage-mid').textContent = st.reduce((a, s) => a + s.count, 0);
+  dbChart('db-stage-chart', { type: 'doughnut', data: { labels: st.map(s => s.name), datasets: [{ data: st.map(s => s.count), backgroundColor: st.map(s => STEP_C[(s.step - 1) % STEP_C.length]), borderWidth: 0 }] },
+    options: { cutout: '68%', plugins: { legend: { display: false } }, onClick: (e, els) => els[0] && showDeals(`Open deals at ${st[els[0].index].name}`, st[els[0].index].ids) } });
+  $('db-stage-legend').innerHTML = d.stages.map(s => `<div class="flex items-center gap-2 ${s.count ? 'cursor-pointer hover:text-plum' : 'text-slate-400'}" ${s.count ? `data-ids="${s.ids.join(',')}" data-t="Open deals at ${esc(s.name)}"` : ''}><span class="w-3 h-3 rounded-sm inline-block shrink-0" style="background:${STEP_C[(s.step - 1) % STEP_C.length]}"></span>${esc(s.name)}: <b>${s.count}</b> · ${kR(s.value)}</div>`).join('');
+
+  // Sources
+  const th = (l, r = true) => `<th class="py-2 pr-3 font-medium ${r ? 'text-right' : ''}">${l}</th>`;
+  const cell = (n, v) => `<td class="pr-3 text-right">${n}<div class="text-xs text-slate-500">${rand(v)}</div></td>`;
+  $('db-sources').innerHTML = `<thead class="text-left text-slate-500 border-b"><tr>${th('Source', false)}${th('Deals')}${th('Open')}${th('Won')}${th('Lost')}${th('Win rate')}</tr></thead><tbody>` +
+    (d.sources.length ? d.sources.map(s => `<tr class="border-b cursor-pointer hover:bg-plum-light/50" data-ids="${s.ids.join(',')}" data-t="Source: ${esc(s.source)}"><td class="py-2 pr-3">${esc(s.source)}</td>${cell(s.total, s.total_value)}${cell(s.open, s.open_value)}${cell(s.won, s.won_value)}${cell(s.lost, s.lost_value)}<td class="pr-3 text-right">${s.win_rate == null ? '–' : pct(s.win_rate)}</td></tr>`).join('')
+      : '<tr><td colspan="6" class="py-3 text-slate-500">No deals added in this period.</td></tr>') + '</tbody>';
+
+  // Deals needing action
+  const byId = Object.fromEntries(d.deals.map(x => [x.id, x]));
+  $('db-action').innerHTML = d.action.length ? `<ul class="divide-y">` + d.action.map(a => { const x = byId[a.id]; return `<li class="py-2 flex justify-between gap-3"><div><a href="${esc(x.url)}" target="_blank" rel="noopener" class="font-medium hover:text-plum">${esc(x.name)}</a><div class="text-xs text-slate-500">${esc(x.rep)} · ${esc(x.stage_name || '')} · ${rand(x.value)}</div></div><div class="text-right">${a.why.map(w => `<span class="inline-block text-xs bg-orange-100 text-orange-800 rounded-full px-2 py-0.5 ml-1 mb-1">${esc(w)}</span>`).join('')}</div></li>`; }).join('') + '</ul>'
+    : '<p class="text-slate-500">Every open deal has a next action and date.</p>';
+
+  // Sales speed
+  const e = d.efficiency;
+  const tile = (big, lbl, ids) => `<div ${ids ? `data-ids="${ids.join(',')}" data-t="Deals won" class="cursor-pointer hover:text-plum"` : ''}><div class="text-2xl font-bold num">${big}</div><div class="text-xs text-slate-500">${lbl}</div></div>`;
+  $('db-speed').innerHTML = tile(e.avg_days == null ? '–' : `${Math.round(e.avg_days)} days`, 'Average time to close') + tile(rand(e.won_value), 'Won value', e.won_ids) + tile(e.velocity == null ? '–' : `${kR(e.velocity)}/month`, 'Sales speed (open deals × win rate × average deal ÷ days to close)');
+
+  // Invoiced against target
+  const lbl = d.invoiced.map(m => new Date(`${m.month}-01T00:00:00Z`).toLocaleString('en-ZA', { month: 'short', timeZone: 'UTC' }));
+  $('db-inv-sub').textContent = `${monthName(d.invoiced[0].month)} to ${monthName(d.invoiced[11].month)}`;
+  dbChart('db-inv-chart', { data: { labels: lbl, datasets: [
+    { type: 'bar', label: 'Invoiced', data: d.invoiced.map(m => m.invoiced), backgroundColor: C.plum, borderRadius: 4, order: 2 },
+    { type: 'line', label: 'Target', data: d.invoiced.map(m => m.target || null), borderColor: C.water, borderWidth: 2, pointRadius: 2, stepped: 'middle', order: 1 },
+  ] }, options: { maintainAspectRatio: false, interaction: { mode: 'index', intersect: false },
+    plugins: { legend: { position: 'bottom', labels: { boxWidth: 12 } }, tooltip: { callbacks: { label: c => `${c.dataset.label}: ${rand(c.parsed.y)}` } } },
+    scales: { y: { ticks: { callback: kR }, grid: { color: '#EEF1F7' } }, x: { grid: { display: false } } } } });
+
+  // Activity against what's needed
+  $('db-activity').innerHTML = (d.activity_from && d.activity_from > d.from.slice(0, 7) ? `<p class="text-xs text-slate-500">Counted from ${monthName(d.activity_from, { month: 'long', year: 'numeric' })}, when activity tracking started.</p>` : '') + d.activity.map(a => {
+    const p = a.target ? a.value / a.target : null;
+    const col = p == null ? 'bg-slate-300' : p >= 1 ? 'bg-green-600' : p >= 0.6 ? 'bg-plum' : 'bg-orange-500';
+    return `<div><div class="flex justify-between text-sm"><span>${esc(a.label)}</span><span class="num"><b>${num(a.value)}</b> <span class="text-slate-500">of ${a.target ? num(a.target) : '–'} needed</span></span></div>
+      <div class="h-2 bg-slate-100 rounded-full mt-1 overflow-hidden"><div class="h-2 ${col}" style="width:${p == null ? 0 : Math.min(100, p * 100)}%"></div></div></div>`;
+  }).join('');
+
+  $('view-dashboard').querySelectorAll('[data-ids]').forEach(el => el.onclick = () => showDeals(el.dataset.t, el.dataset.ids ? el.dataset.ids.split(',') : []));
+}
+
+function showDeals(title, ids) {
+  const set = new Set(ids), rows = (dbData?.deals || []).filter(x => set.has(x.id)).sort((a, b) => b.value - a.value);
+  const S = { open: 'Open', won: '<span class="text-green-700">Won</span>', lost: '<span class="text-red-700">Lost</span>', abandoned: '<span class="text-slate-500">Abandoned</span>' };
+  $('drill-title').textContent = title;
+  $('drill-head').innerHTML = '<tr><th class="py-2 pr-3">Deal</th><th class="pr-3">Client</th><th class="pr-3">Person</th><th class="pr-3">Step</th><th class="pr-3">Status</th><th class="pr-3">Source</th><th class="pr-3 text-right">Value</th><th></th></tr>';
+  $('drill-rows').innerHTML = rows.map(x => `<tr class="border-b last:border-0"><td class="py-2 pr-3 font-medium">${esc(x.name)}</td><td class="pr-3">${esc(x.company)}</td><td class="pr-3">${esc(x.rep)}</td><td class="pr-3">${esc(x.stage_name || '')}</td><td class="pr-3">${S[x.status] || esc(x.status)}</td><td class="pr-3">${esc(x.source)}</td><td class="pr-3 text-right">${rand(x.value)}</td><td><a href="${esc(x.url)}" target="_blank" rel="noopener" class="text-plum text-xs whitespace-nowrap">Open in CRM ›</a></td></tr>`).join('');
+  $('drill-empty').hidden = rows.length > 0;
+  $('drill').hidden = false;
 }
 
 // ---------- yearly KPI plan

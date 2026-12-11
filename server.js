@@ -9,6 +9,7 @@ const { syncAll, dealUrl, runJobs, checkAccess } = require('./lib/crm');
 const { compute, drill, drillPeople, workList, schedule, PCT_COMPLETE, STATUS } = require('./lib/kpi');
 const { syncFunnel, funnelStatus, tagCounts } = require('./lib/funnel');
 const { forecast, changes, takeSnapshot, snapshotDue, saDate } = require('./lib/forecast');
+const { dashboard } = require('./lib/dashboard');
 
 const {
   PORT = 3000,
@@ -213,6 +214,20 @@ app.get('/api/forecast', auth, async (req, res, next) => {
     result.changes = changes(data, snap, { owners: own });
     result.deals = result.deals.map(d => ({ ...d, url: dealUrl(d.id) }));
     if (result.changes) for (const list of Object.values(result.changes.items)) list.forEach(d => { d.url = dealUrl(d.id); });
+    res.json(result);
+  } catch (e) { next(e); }
+});
+
+// Dashboard: same visibility as the Forecast (everyone sees the team and each person).
+app.get('/api/dashboard', auth, async (req, res, next) => {
+  try {
+    const data = await loadAll();
+    const own = forecastOwners(req, req.query.scope || 'team');
+    const period = ['month', 'quarter', 'year', 'last12'].includes(req.query.period) ? req.query.period : 'month';
+    const result = dashboard(data, { owners: own, period });
+    result.people = data.reps.filter(r => r.active).map(r => ({ id: r.crm_user_id, name: r.name }));
+    result.me = req.user.rep?.crm_user_id || null;
+    result.deals = result.deals.map(d => ({ ...d, url: dealUrl(d.id) }));
     res.json(result);
   } catch (e) { next(e); }
 });

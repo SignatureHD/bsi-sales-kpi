@@ -9,6 +9,16 @@ Live sales dashboard for the BSI Sales FY27 pipeline (Pipeline 3.0, Nonstop Sale
 - New CRM users appear automatically after the next refresh (every 10 minutes).
 - Invoiced figures come from the `invoices` table (loaded from the finance invoice file).
 
+## Dashboard
+
+A CRM-style overview, plus the KPI and sales tracker. Everyone signed in sees the team and each person. Periods: this month, last 3 months, this year, last 12 months. Click any chart, bar or row to see the deals behind it.
+
+- **Deal status, deal value, win rate, funnel, where deals come from, sales speed**: deals added in the period. Win rate = won ÷ (won + lost). The funnel shows how far each deal got (Of all / From step before). Sales speed = open deals × win rate × average won deal ÷ days to close, per month.
+- **Open deals by step** and **Deals needing action** (no next action, next action overdue, close date passed, quote with no close date, same step over 30 days): right now.
+- **Invoiced against target**: the invoice file against the monthly targets.
+- **Activity against what's needed**: calls and messages, prospects, leads, prequalified, meetings, quotes and deals won, against what the target needs (Nonstop Sales Boom p54 ratios), counted from the month activity tracking started.
+- **Source** comes from the deal's Source field in the CRM.
+
 ## Forecast
 
 Everyone signed in sees the Forecast for the whole team and for each person.
