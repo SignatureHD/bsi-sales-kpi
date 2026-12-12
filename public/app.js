@@ -95,6 +95,28 @@ async function refresh() {
   } catch (e) { showError(e.message); }
 }
 
+// ---------- shared visuals: target ring, progress bar, tile
+const shareTone = p => p == null ? '#CBD5E1' : p >= 1 ? '#15803D' : p >= 0.6 ? '#83488E' : '#EA580C';
+function ring(id, share, colour) {
+  const s = share == null ? 0 : Math.max(0, Math.min(1, share));
+  return dbChart(id, { type: 'doughnut', data: { datasets: [{ data: [s, 1 - s], backgroundColor: [colour || shareTone(share), '#EEF1F7'], borderWidth: 0 }] },
+    options: { cutout: '78%', animation: { duration: 300 }, plugins: { legend: { display: false }, tooltip: { enabled: false } } } });
+}
+function ringBox(id, big, small, size = 'h-36 w-36') {
+  const tiny = /h-(1\d|20|2[0-4])\b/.test(size);
+  return `<div class="relative ${size} shrink-0"><canvas id="${id}"></canvas><div class="absolute inset-0 flex flex-col items-center justify-center pointer-events-none"><div class="${tiny ? 'text-sm' : 'text-2xl'} font-bold num">${big}</div>${tiny ? '' : `<div class="text-xs text-slate-500">${small}</div>`}</div></div>`;
+}
+function pbar(label, value, target, attrs = '', note = '') {
+  const t = Math.ceil(target || 0), p = t ? value / t : null;
+  const col = p == null ? 'bg-slate-300' : p >= 1 ? 'bg-green-600' : p >= 0.6 ? 'bg-plum' : 'bg-orange-500';
+  return `<div ${attrs} class="py-1.5 -mx-2 px-2 rounded ${attrs ? 'cursor-pointer hover:bg-slate-50' : ''}">
+    <div class="flex justify-between text-sm gap-2"><span>${label}${note}</span><span class="num whitespace-nowrap"><b class="${p == null ? '' : p >= 1 ? 'text-green-700' : 'text-slate-900'}">${num(value)}</b> <span class="text-slate-500">${t ? `of ${num(t)} needed` : ''}</span></span></div>
+    <div class="h-2 bg-slate-100 rounded-full mt-1 overflow-hidden"><div class="h-2 ${col}" style="width:${p == null ? 0 : Math.min(100, p * 100)}%"></div></div></div>`;
+}
+function tile(label, value, sub = '', attrs = '') {
+  return `<div ${attrs} class="rounded-lg bg-slate-50 p-3 ${attrs ? 'cursor-pointer hover:bg-plum-light/60' : ''}"><div class="text-xs text-slate-500">${label}</div><div class="text-lg font-bold num">${value}</div>${sub ? `<div class="text-xs text-slate-500">${sub}</div>` : ''}</div>`;
+}
+
 // ---------- KPI view
 function card({ title, big, sub, target, good, metric, help }) {
   const tone = good == null ? 'text-slate-900' : good ? 'text-green-700' : 'text-orange-600';
@@ -112,24 +134,24 @@ function renderMonthStrip(k) {
   const v = k.month_view;
   const name = new Date(`${k.month}-01T00:00:00Z`).toLocaleString('en-ZA', { month: 'long', year: 'numeric', timeZone: 'UTC' });
   const p = v.target ? v.total / v.target : null;
-  const tone = p == null ? 'text-slate-900' : p >= 1 ? 'text-green-700' : p >= 0.6 ? 'text-plum' : 'text-orange-600';
-  const bar = p == null ? '' : `<div class="h-3 bg-slate-100 rounded-full overflow-hidden mt-3"><div class="h-3 ${p >= 1 ? 'bg-green-600' : 'bg-plum'}" style="width:${Math.min(100, p * 100)}%"></div></div>`;
-  const item = (label, value, metric, title) => `<div ${metric ? `data-metric="${metric}" data-title="${esc(title || label)}" role="button" tabindex="0" class="cursor-pointer hover:text-plum"` : ''}><div class="text-xs text-slate-500">${label}</div><div class="font-semibold num">${value}</div></div>`;
+  const m = (metric, title) => `data-metric="${metric}" data-title="${esc(title)}" role="button" tabindex="0"`;
   $('month-strip').innerHTML = `
-    <div class="flex flex-wrap items-end justify-between gap-2">
-      <div><div class="text-sm text-slate-500">${esc(name)}</div>
-        <div class="text-3xl md:text-4xl font-bold num ${tone}">${rand(v.total)} <span class="text-lg text-slate-500 font-semibold">of ${v.target ? rand(v.target) + ' target' : 'no target set'}</span></div></div>
-      <div class="text-2xl font-bold num ${tone}">${p == null ? '' : pct(p)}</div>
-    </div>
-    ${bar}
-    <div class="grid gap-4 grid-cols-2 md:grid-cols-5 mt-4 text-sm">
-      ${item('Invoiced so far', rand(v.invoiced), 'invoiced', 'Invoices this month')}
-      ${item('Due from signed deals, not yet invoiced', rand(v.due_not_invoiced))}
-      ${item('Still to find', rand(v.still_to_find))}
-      ${item('Quoted, could invoice this month', rand(v.quoted_could_close), 'forecast', 'Quoted deals (steps 6–7)')}
-      ${item('New business signed this month', `${v.new_signed_count} · ${rand(v.new_signed_value)}`, 'won', 'Signed this month')}
-    </div>
-    ${v.office_sales > 1 ? `<div class="text-xs text-slate-500 mt-3">Plus ${rand(v.office_sales)} office sales (no budget).</div>` : ''}`;
+    <div class="flex flex-col md:flex-row gap-6 md:items-center">
+      ${ringBox('ms-ring', p == null ? '–' : pct(p), 'of target', 'h-40 w-40 mx-auto md:mx-0')}
+      <div class="flex-1">
+        <div class="text-sm text-slate-500">${esc(name)}</div>
+        <div class="text-3xl font-bold num">${rand(v.total)} <span class="text-lg text-slate-500 font-semibold">of ${v.target ? rand(v.target) + ' target' : 'no target set'}</span></div>
+        <div class="grid gap-3 grid-cols-2 lg:grid-cols-5 mt-4">
+          ${tile('Invoiced so far', rand(v.invoiced), '', m('invoiced', 'Invoices this month'))}
+          ${tile('Due from closed won', rand(v.due_not_invoiced), 'Not yet invoiced')}
+          ${tile('Still to find', rand(v.still_to_find), v.still_to_find > 0 ? 'Target minus the above' : 'Covered')}
+          ${tile('Pipeline this month', rand(v.quoted_could_close), 'Quotes that could invoice', m('forecast', 'Quoted deals (steps 6–7)'))}
+          ${tile('Won this month', `${v.new_signed_count} · ${rand(v.new_signed_value)}`, 'New business', m('won', 'Won this month'))}
+        </div>
+        ${v.office_sales > 1 ? `<div class="text-xs text-slate-500 mt-2">Plus ${rand(v.office_sales)} office sales (no target).</div>` : ''}
+      </div>
+    </div>`;
+  ring('ms-ring', p);
 }
 
 // Pipeline verdict in rands. Rule of thumb: about 1 in 3 quotes signs, so for every R1 still
@@ -158,16 +180,22 @@ function renderPipelineBlock(k) {
     <div class="flex items-baseline justify-between"><div class="text-sm text-slate-600">Pipeline: ${esc(k.quarter)}</div>
       <div class="text-sm font-bold ${tone}">${label}</div></div>
     ${v.status === 'met' || v.status === 'none' ? `<div class="text-2xl font-bold mt-2 ${tone}">${label === 'QUARTER BUDGET MET' ? 'Quarter budget met' : 'No budget set'}</div>` : `
-    <div class="text-2xl font-bold mt-2 num ${tone}">${v.short > 0 ? `Short ${rand(v.short)} in quotes` : `${rand(v.have - v.want)} ahead`}</div>
-    <div class="grid grid-cols-3 gap-3 mt-3 text-sm num">
-      <div><div class="text-xs text-slate-500">Still to invoice</div><div class="font-semibold">${rand(v.stillNeed)}</div></div>
-      <div><div class="text-xs text-slate-500">Quotes you should have</div><div class="font-semibold">${rand(v.want)}</div></div>
-      <div><div class="text-xs text-slate-500">Quotes you have</div><div class="font-semibold">${rand(v.have)}</div></div>
+    <div class="flex items-center gap-5 mt-2">
+      ${ringBox('pl-ring', v.stillNeed > 0 ? times(v.have / v.stillNeed) : '–', 'aim for 3x', 'h-28 w-28')}
+      <div class="flex-1">
+        <div class="text-2xl font-bold num ${tone}">${v.short > 0 ? `Short ${rand(v.short)} in quotes` : `${rand(v.have - v.want)} ahead`}</div>
+        <div class="grid grid-cols-3 gap-3 mt-2 text-sm num">
+          <div><div class="text-xs text-slate-500">Still to invoice</div><div class="font-semibold">${rand(v.stillNeed)}</div></div>
+          <div><div class="text-xs text-slate-500">Pipeline wanted</div><div class="font-semibold">${rand(v.want)}</div></div>
+          <div><div class="text-xs text-slate-500">Pipeline you have</div><div class="font-semibold">${rand(v.have)}</div></div>
+        </div>
+      </div>
     </div>`}
     <div class="text-xs text-slate-500 mt-3">Quotes on the table: ${rand(k.pipeline_view.forecast_value)} (${k.pipeline_view.forecast_count}) · ${hint}</div>
     ${(() => { const n = k.pipeline_view.next_quarter; if (!n || !n.budget) return '';
       const c = n.coverage == null ? 'text-green-700' : n.coverage >= 3 ? 'text-green-700' : n.coverage >= 2 ? 'text-orange-600' : 'text-red-700';
       return `<div class="text-sm mt-2 pt-2 border-t border-slate-200/70">Next quarter (${esc(n.label)}): <b class="num ${c}">${rand(n.quotes)}</b> in quotes against <b class="num">${rand(n.wanted)}</b> wanted${n.signed ? ` <span class="text-xs text-slate-500">(${rand(n.signed)} already signed)</span>` : ''}</div>`; })()}`;
+  if (v.status !== 'met' && v.status !== 'none') ring('pl-ring', v.want ? v.have / v.want : null, v.have >= v.want ? '#15803D' : v.have >= v.want * 2 / 3 ? '#F59E0B' : '#DC2626');
   el.onclick = () => openDetail('gap');
   el.onkeydown = e => { if (e.key === 'Enter') openDetail('gap'); };
 }
@@ -178,11 +206,8 @@ function renderActivityBlock(k) {
   const wkFrom = new Date(w.start), wkTo = new Date(wkFrom.getTime() + 7 * 864e5);
   const wkLabel = `week from ${wkFrom.toLocaleDateString('en-ZA', { day: 'numeric', month: 'short' })}`;
   const click = (metric, title) => metric ? `data-metric="${metric}" data-title="${esc(title + (week ? ` (${wkLabel})` : ' this month'))}"${week ? ` data-from="${wkFrom.toISOString()}" data-to="${wkTo.toISOString()}"` : ''} role="button" tabindex="0"` : '';
-  const row = (label, value, target, metric, title, last) => {
-    const t = Math.ceil(target || 0), ok = !t || value >= t;
-    return `<div ${click(metric, title || label)} class="flex items-center justify-between py-2 border-b last:border-0 ${metric ? 'cursor-pointer hover:bg-slate-50' : ''} -mx-2 px-2 rounded">
-      <span>${label}${last != null ? ` <span class="text-xs text-slate-400">last week ${num(last)}</span>` : ''}</span><span class="font-bold num ${ok ? 'text-green-700' : 'text-orange-600'}">${num(value)} <span class="font-normal text-slate-500">of ${num(t)} needed</span></span></div>`;
-  };
+  const row = (label, value, target, metric, title, last) =>
+    pbar(label, value, target, click(metric, title || label), last != null ? ` <span class="text-xs text-slate-400">last week ${num(last)}</span>` : '');
   const f = k.finding;
   const plain = (label, value, metric, title, last) => `<div ${click(metric, title || label)} class="flex items-center justify-between py-2 border-b -mx-2 px-2 rounded ${metric ? 'cursor-pointer hover:bg-slate-50' : ''}">
       <span>${label}${last != null ? ` <span class="text-xs text-slate-400">last week ${num(last)}</span>` : ''}</span><span class="font-bold num">${num(value)}</span></div>`;
@@ -201,7 +226,7 @@ function renderActivityBlock(k) {
       + row('New prospects', f.prospects, f.need.prospects, 'prospects', 'New prospects')
       + row('New leads', f.leads, f.need.leads, 'leads', 'New leads')
       + row('Prequalified', f.prequalified, f.need.prequalified, 'prequalified', 'Prequalified')}
-    <div class="text-xs font-semibold uppercase tracking-wide text-slate-400 mt-3">Meetings and quotes</div>
+    <div class="text-xs font-semibold uppercase tracking-wide text-slate-400 mt-4">Meetings and quotes</div>
     ${week ? row('New-client meetings', w.this.meetings, w.need.meetings, 'meetings', 'New-client meetings', w.last.meetings)
            + plain('Client meetings', w.this.client_meetings, 'client_meetings', 'Client meetings', w.last.client_meetings)
            + row('Proposals sent (R100k+)', w.this.proposals, w.need.proposals, 'proposals', 'Proposals sent (R100k+)', w.last.proposals)
@@ -370,6 +395,7 @@ function renderKpis(k) {
       <div class="w-24 text-xs text-slate-500">${f.status}</div>
     </div>`).join('');
 
+  renderTeamCards(k);
   $('team-wrap').hidden = !k.byRep;
   if (k.byRep) {
     $('team-rows').innerHTML = k.byRep.map(r => `
@@ -387,6 +413,40 @@ function renderKpis(k) {
   }
 
   bindMetrics();
+}
+
+
+// Team at a glance: one card per person (target ring, activity bars) and a closed-won-against-target chart.
+function renderTeamCards(k) {
+  const people = (k.byRep || []).filter(r => r.month_view.target || r.month_view.total || r.pipeline_view.forecast_value);
+  $('team-cards-wrap').hidden = !people.length;
+  if (!people.length) return;
+  $('team-cards').innerHTML = people.map((r, i) => {
+    const v = r.month_view, p = v.target ? v.total / v.target : null, pv = pipelineVerdict(r);
+    const pill = { good: 'bg-green-100 text-green-800', met: 'bg-green-100 text-green-800', close: 'bg-amber-100 text-amber-800', behind: 'bg-red-100 text-red-800', none: 'bg-slate-100 text-slate-600' }[pv.status];
+    return `<div data-rep-card="${esc(r.id)}" role="button" tabindex="0" class="rounded-xl border border-slate-200 p-4 cursor-pointer hover:border-plum hover:shadow-sm">
+      <div class="flex items-center gap-3">
+        ${ringBox(`tc-ring-${i}`, p == null ? '–' : pct(p), 'of target', 'h-20 w-20')}
+        <div class="min-w-0"><div class="font-semibold truncate">${esc(r.name)}</div>
+          <div class="text-sm num">${rand(v.total)} <span class="text-slate-500">of ${v.target ? rand(v.target) : '–'}</span></div>
+          <span class="inline-block text-xs rounded-full px-2 py-0.5 mt-1 ${pill}">${pv.short > 0 ? 'Short ' + rand(pv.short) + ' in quotes' : VERDICT[pv.status][0].toLowerCase()}</span></div>
+      </div>
+      <div class="mt-3">
+        ${pbar('Calls and emails', r.finding.attempts, r.finding.need.attempts)}
+        ${pbar('New-client meetings', r.measures.meetings.value, r.measures.meetings.target)}
+        ${pbar('Quotes sent', r.measures.quotes.value, r.measures.quotes.target)}
+      </div>
+      ${r.warnings.stale ? `<div class="text-xs text-red-700 mt-2">${r.warnings.stale} deal${r.warnings.stale > 1 ? 's' : ''} with no next step</div>` : ''}
+    </div>`;
+  }).join('');
+  people.forEach((r, i) => ring(`tc-ring-${i}`, r.month_view.target ? r.month_view.total / r.month_view.target : null));
+  $('team-cards').querySelectorAll('[data-rep-card]').forEach(c => c.onclick = () => { state.view = 'team'; state.rep = c.dataset.repCard; $('rep-pick').value = state.rep; refresh(); });
+  dbChart('team-bar-chart', { type: 'bar', data: { labels: people.map(r => r.name), datasets: [
+    { label: 'Closed won (invoiced + due)', data: people.map(r => r.month_view.total), backgroundColor: '#83488E', borderRadius: 4 },
+    { label: 'Target', data: people.map(r => r.month_view.target), backgroundColor: '#92B5B5', borderRadius: 4 },
+  ] }, options: { indexAxis: 'y', maintainAspectRatio: false, plugins: { legend: { position: 'bottom', labels: { boxWidth: 12 } }, tooltip: { callbacks: { label: c => `${c.dataset.label}: ${rand(c.parsed.x)}` } } },
+    scales: { x: { ticks: { callback: kR }, grid: { color: '#EEF1F7' } }, y: { grid: { display: false } } },
+    onClick: (_e, els) => { if (els.length) { state.rep = people[els[0].index].id; $('rep-pick').value = state.rep; refresh(); } } } });
 }
 
 // ---------- sales trend
@@ -515,12 +575,18 @@ async function renderForecast() {
   if (f.period === 'month' && fcOpen === null) fcOpen = rows[0].month;
   const label = f.period === 'year' ? String(d.year) : rows.length === 1 ? monthName(rows[0].month, { month: 'long', year: 'numeric' }) : `${monthName(rows[0].month)} to ${monthName(rows[rows.length - 1].month)}`;
   drawVerdict(t, label, d);
+  const share = t.budget ? t.expected / t.budget : null;
+  const box = inner => `<div class="bg-white rounded-xl border border-slate-200 p-4">${inner}</div>`;
   $('fc-summary').innerHTML = [
-    stat('Target', rand(t.budget)),
-    stat('Closed won', rand(t.expected), t.budget ? `${pct(t.expected / t.budget)} of target` : '', t.budget ? t.expected >= t.budget : null),
-    stat('Pipeline', rand(t.quoted), 'Quotes out, not yet won'),
-    stat('Coverage', t.budget && t.gap > 0 ? times(t.coverage) : t.budget ? 'Covered' : '–', t.gap > 0 ? 'Aim for 3x' : '', t.budget ? (t.gap <= 0 || t.coverage >= 3) : null),
+    box(`<div class="text-sm text-slate-500">Target</div><div class="text-2xl font-bold num mt-1">${rand(t.budget)}</div><div class="text-xs text-slate-500 mt-1">${esc(label)}</div>`),
+    box(`<div class="text-sm text-slate-500">Closed won</div><div class="text-2xl font-bold num mt-1">${rand(t.expected)}</div>
+      <div class="h-2 bg-slate-100 rounded-full mt-2 overflow-hidden"><div class="h-2" style="width:${share == null ? 0 : Math.min(100, share * 100)}%;background:${shareTone(share)}"></div></div><div class="text-xs text-slate-500 mt-1">${share == null ? '' : pct(share) + ' of target'}</div>`),
+    box(`<div class="text-sm text-slate-500">Pipeline</div><div class="text-2xl font-bold num mt-1">${rand(t.quoted)}</div><div class="text-xs text-slate-500 mt-1">Quotes out, not yet won</div>`),
+    box(`<div class="flex items-center gap-3"><div class="relative h-20 w-20 shrink-0"><canvas id="fc-cov-ring"></canvas><div class="absolute inset-0 flex items-center justify-center text-base font-bold num pointer-events-none">${t.budget && t.gap > 0 ? times(t.coverage) : t.budget ? '✓' : '–'}</div></div>
+      <div><div class="text-sm text-slate-500">Coverage</div><div class="text-xs text-slate-500 mt-1">${t.gap > 0 ? 'Pipeline ÷ still missing. Aim for 3x.' : t.budget ? 'Target covered' : ''}</div></div></div>`),
   ].join('');
+  const cov = t.gap > 0 ? t.coverage / 3 : t.budget ? 1 : null;
+  ring('fc-cov-ring', cov, cov == null ? null : cov >= 1 ? '#15803D' : cov >= 2 / 3 ? '#F59E0B' : '#DC2626');
   drawMonths(rows, d);
   drawPeople(d, f.period);
   drawChanges(d.changes);
@@ -560,6 +626,15 @@ function drawMonths(rows, d) {
   const k = x => rows.reduce((a, r) => a + (r[x] || 0), 0);
   const foot = rows.length > 1 ? `<tr class="font-semibold border-t-2"><td class="py-2 pr-3">Total</td><td class="pr-3 text-right">${rand(k('budget'))}</td><td class="pr-3 text-right">${rand(k('expected'))}</td><td class="pr-3 text-right">${rand(k('quoted'))}</td><td></td></tr>` : '';
   $('fc-table').innerHTML = head + '<tbody>' + body + foot + '</tbody>';
+  $('fc-month-chart-wrap').hidden = rows.length < 2;
+  if (rows.length > 1) dbChart('fc-month-chart', { data: { labels: rows.map(r => monthName(r.month)), datasets: [
+    { type: 'bar', label: 'Closed won', stack: 'f', data: rows.map(r => r.expected), backgroundColor: '#83488E', borderRadius: 4, order: 2 },
+    { type: 'bar', label: 'Pipeline', stack: 'f', data: rows.map(r => r.past ? 0 : r.quoted), backgroundColor: '#F2C48D', borderRadius: 4, order: 2 },
+    { type: 'line', label: 'Target', data: rows.map(r => r.budget || null), borderColor: '#5E2F67', borderWidth: 2, pointRadius: 2, stepped: 'middle', order: 1 },
+  ] }, options: { maintainAspectRatio: false, interaction: { mode: 'index', intersect: false },
+    plugins: { legend: { position: 'bottom', labels: { boxWidth: 12 } }, tooltip: { callbacks: { label: c => `${c.dataset.label}: ${rand(c.parsed.y)}` } } },
+    scales: { y: { stacked: true, ticks: { callback: kR }, grid: { color: '#EEF1F7' } }, x: { stacked: true, grid: { display: false } } },
+    onClick: (_e, els) => { if (els.length) { fcOpen = rows[els[0].index].month; drawMonths(rows, d); } } } });
   $('fc-table').querySelectorAll('[data-m]').forEach(tr => tr.onclick = () => { fcOpen = fcOpen === tr.dataset.m ? '' : tr.dataset.m; drawMonths(rows, d); });
 }
 
@@ -579,7 +654,7 @@ function drawPeople(d, period) {
   const pick = p => period === 'month' ? p.this_month : period === 'next3' ? p.next3 : p.year;
   const th = (l, r = true) => `<th class="py-2 pr-3 font-medium ${r ? 'text-right' : ''}">${l}</th>`;
   $('fc-people').innerHTML = `<thead class="text-left text-slate-500 border-b"><tr>${th('Person', false)}${th('Target')}<th class="py-2 pr-3 font-medium text-right w-1/4">Closed won</th>${th('Pipeline')}${th('Coverage')}</tr></thead><tbody>` +
-    d.by_person.map(p => {
+    d.by_person.filter(p => { const n = pick(p); return n.budget || n.expected || n.quoted; }).map(p => {
       const n = pick(p), cov = n.gap > 0 ? n.quoted / n.gap : null, share = n.budget ? n.expected / n.budget : null;
       const bar = share == null ? '' : `<div class="h-1.5 bg-slate-100 rounded-full mt-1 overflow-hidden"><div class="h-1.5 ${share >= 1 ? 'bg-green-600' : share >= 0.6 ? 'bg-plum' : 'bg-orange-500'}" style="width:${Math.min(100, share * 100)}%"></div></div>`;
       return `<tr data-who="${esc(p.id)}" class="border-b cursor-pointer hover:bg-plum-light/50"><td class="py-2 pr-3 font-medium">${esc(p.name)}</td>
@@ -616,6 +691,7 @@ function drawPast(d) {
   const earliest = d.past.length ? d.past[d.past.length - 1].year : null;
   $('fc-verdict').innerHTML = `<div class="text-lg font-bold">Past financial years (January to December)</div><div class="text-sm text-slate-700 mt-1">Invoiced against target, from the invoice file. ${earliest ? `Invoices are loaded from ${earliest}. To add earlier years, load their invoice files under Settings › Data.` : 'No invoices loaded yet.'}</div>`;
   $('fc-table-title').textContent = 'Year by year';
+  $('fc-month-chart-wrap').hidden = true;
   const th = (l, r = true) => `<th class="py-2 pr-3 font-medium ${r ? 'text-right' : ''}">${l}</th>`;
   $('fc-table').innerHTML = `<thead class="text-left text-slate-500 border-b"><tr>${th('Year', false)}${th('Target')}${th('Invoiced')}${th('% of target')}${th('Clients')}${th('Repeat clients')}</tr></thead><tbody>` +
     d.past.map(y => `<tr class="border-b"><td class="py-2 pr-3 font-medium">${y.year}${y.complete ? '' : ' <span class="text-xs text-plum">to date</span>'}</td>

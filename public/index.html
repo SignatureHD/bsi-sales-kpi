@@ -94,7 +94,14 @@
         <div id="month-strip" class="bg-white rounded-xl border-2 border-plum/30 p-5"></div>
         <div class="grid gap-6 lg:grid-cols-2">
           <div id="pipeline-block" role="button" tabindex="0" class="rounded-xl border-2 p-5 cursor-pointer"></div>
-          <div id="activity-block" class="bg-white rounded-xl border border-slate-200 p-5"></div>
+          <div id="activity-block" class="bg-white rounded-xl border border-slate-200 p-5 text-sm"></div>
+        </div>
+
+        <!-- Team at a glance (whole team only) -->
+        <div id="team-cards-wrap" hidden class="bg-white rounded-xl border border-slate-200 p-5 space-y-4">
+          <div><h3 class="font-semibold">Team at a glance</h3><p class="text-xs text-slate-500">This month. Click a person to open their figures.</p></div>
+          <div class="h-48"><canvas id="team-bar-chart"></canvas></div>
+          <div id="team-cards" class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4"></div>
         </div>
 
         <div class="text-center">
@@ -213,14 +220,15 @@
           </div>
         </div>
         <div id="fc-verdict" class="rounded-xl border-2 p-5"></div>
-        <div id="fc-summary" class="grid gap-4 grid-cols-2 lg:grid-cols-4 bg-white rounded-xl border border-slate-200 p-4"></div>
+        <div id="fc-summary" class="grid gap-4 grid-cols-2 lg:grid-cols-4"></div>
         <div id="fc-people-wrap" class="bg-white rounded-xl border border-slate-200 p-5">
           <h3 class="font-semibold mb-3">Team</h3>
           <div class="overflow-x-auto"><table class="w-full text-sm num" id="fc-people"></table></div>
         </div>
         <div class="bg-white rounded-xl border border-slate-200 p-5">
           <h3 class="font-semibold mb-1" id="fc-table-title">Month by month</h3>
-          <p class="text-xs text-slate-500 mb-3">Click a month to see the deals in it.</p>
+          <p class="text-xs text-slate-500 mb-3">Click a bar or a month to see the deals in it.</p>
+          <div id="fc-month-chart-wrap" class="h-56 mb-4"><canvas id="fc-month-chart"></canvas></div>
           <div class="overflow-x-auto"><table class="w-full text-sm num" id="fc-table"></table></div>
         </div>
         <div id="fc-changes" class="bg-white rounded-xl border border-slate-200 p-5"></div>
