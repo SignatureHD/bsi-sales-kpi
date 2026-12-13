@@ -9,6 +9,10 @@ Live sales dashboard for the BSI Sales FY27 pipeline (Pipeline 3.0, Nonstop Sale
 - New CRM users appear automatically after the next refresh (every 10 minutes).
 - Invoiced figures come from the `invoices` table (loaded from the finance invoice file).
 
+## Deleting a deal
+
+The Sales Manager sees a **Delete** link next to "Open in CRM" in deal lists (drill-downs, the Dashboard). It permanently deletes the deal in the CRM and here, after a confirmation. Use it for test or duplicate deals; real deals that fell through should be marked Lost.
+
 ## Budget, stretch and activity
 
 - **Budget** (the Goals floor, e.g. R 12.5m) x each person's share = their monthly **target**. This is what results are measured on (red/green). It is not negotiable; the Sales Manager can shape it across the months on the Plan tab, but it must add up to the share before the plan can be signed.

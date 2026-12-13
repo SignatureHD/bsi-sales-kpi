@@ -781,7 +781,7 @@ async function renderDashboard() {
 
   // Deals needing action
   const byId = Object.fromEntries(d.deals.map(x => [x.id, x]));
-  $('db-action').innerHTML = d.action.length ? `<ul class="divide-y">` + d.action.map(a => { const x = byId[a.id]; return `<li class="py-2 flex justify-between gap-3"><div><a href="${esc(x.url)}" target="_blank" rel="noopener" class="font-medium hover:text-plum">${esc(x.name)}</a><div class="text-xs text-slate-500">${esc(x.rep)} · ${esc(x.stage_name || '')} · ${rand(x.value)}</div></div><div class="text-right">${a.why.map(w => `<span class="inline-block text-xs bg-orange-100 text-orange-800 rounded-full px-2 py-0.5 ml-1 mb-1">${esc(w)}</span>`).join('')}</div></li>`; }).join('') + '</ul>'
+  $('db-action').innerHTML = d.action.length ? `<ul class="divide-y">` + d.action.map(a => { const x = byId[a.id]; return `<li class="py-2 flex justify-between gap-3"><div><a href="${esc(x.url)}" target="_blank" rel="noopener" class="font-medium hover:text-plum">${esc(x.name)}</a>${delBtn(x.id, x.name)}<div class="text-xs text-slate-500">${esc(x.rep)} · ${esc(x.stage_name || '')} · ${rand(x.value)}</div></div><div class="text-right">${a.why.map(w => `<span class="inline-block text-xs bg-orange-100 text-orange-800 rounded-full px-2 py-0.5 ml-1 mb-1">${esc(w)}</span>`).join('')}</div></li>`; }).join('') + '</ul>'
     : '<p class="text-slate-500">Every open deal has a next action and date.</p>';
 
   // Sales speed
@@ -816,7 +816,7 @@ function showDeals(title, ids) {
   const S = { open: 'Open', won: '<span class="text-green-700">Won</span>', lost: '<span class="text-red-700">Lost</span>', abandoned: '<span class="text-slate-500">Abandoned</span>' };
   $('drill-title').textContent = title;
   $('drill-head').innerHTML = '<tr><th class="py-2 pr-3">Deal</th><th class="pr-3">Client</th><th class="pr-3">Person</th><th class="pr-3">Step</th><th class="pr-3">Status</th><th class="pr-3">Source</th><th class="pr-3 text-right">Value</th><th></th></tr>';
-  $('drill-rows').innerHTML = rows.map(x => `<tr class="border-b last:border-0"><td class="py-2 pr-3 font-medium">${esc(x.name)}</td><td class="pr-3">${esc(x.company)}</td><td class="pr-3">${esc(x.rep)}</td><td class="pr-3">${esc(x.stage_name || '')}</td><td class="pr-3">${S[x.status] || esc(x.status)}</td><td class="pr-3">${esc(x.source)}</td><td class="pr-3 text-right">${rand(x.value)}</td><td><a href="${esc(x.url)}" target="_blank" rel="noopener" class="text-plum text-xs whitespace-nowrap">Open in CRM ›</a></td></tr>`).join('');
+  $('drill-rows').innerHTML = rows.map(x => `<tr class="border-b last:border-0"><td class="py-2 pr-3 font-medium">${esc(x.name)}</td><td class="pr-3">${esc(x.company)}</td><td class="pr-3">${esc(x.rep)}</td><td class="pr-3">${esc(x.stage_name || '')}</td><td class="pr-3">${S[x.status] || esc(x.status)}</td><td class="pr-3">${esc(x.source)}</td><td class="pr-3 text-right">${rand(x.value)}</td><td class="whitespace-nowrap"><a href="${esc(x.url)}" target="_blank" rel="noopener" class="text-plum text-xs whitespace-nowrap">Open in CRM ›</a>${delBtn(x.id, x.name)}</td></tr>`).join('');
   $('drill-empty').hidden = rows.length > 0;
   $('drill').hidden = false;
 }
@@ -1153,6 +1153,22 @@ function bindMetrics() {
   });
 }
 
+
+// Delete a deal (Sales Manager only): permanent, in the CRM and here.
+const delBtn = (id, name) => me?.isManager && id ? ` <button data-del-deal="${esc(id)}" data-del-name="${esc(name || '')}" class="text-xs text-slate-400 hover:text-red-700 whitespace-nowrap ml-2">Delete</button>` : '';
+document.addEventListener('click', async e => {
+  const b = e.target.closest('[data-del-deal]');
+  if (!b) return;
+  e.preventDefault(); e.stopPropagation();
+  const name = b.dataset.delName;
+  if (!confirm(`Permanently delete "${name}" from the CRM and this app?\n\nThis can't be undone. Use it for test or duplicate deals; for real deals that didn't happen, mark them Lost in the CRM instead.`)) return;
+  b.disabled = true; b.textContent = 'Deleting…';
+  try {
+    await api(`/api/deals/${encodeURIComponent(b.dataset.delDeal)}/delete`, { method: 'POST' });
+    const row = b.closest('tr, li'); if (row) row.remove();
+    await refresh();
+  } catch (err) { b.disabled = false; b.textContent = 'Delete'; showError(err.message); }
+});
 // ---------- drill-down
 async function openDrill(metric, title, month = state.month, range = null) {
   $('drill-title').textContent = title;
@@ -1200,7 +1216,7 @@ async function openDrill(metric, title, month = state.month, range = null) {
         <td class="pr-3 text-right">${r.step >= 6 || r.status === 'won' ? rand(r.value_zar) : 'R0'}</td>
         <td class="pr-3">${esc(r.next_action || '') || '<span class="text-orange-600">None</span>'}</td>
         <td class="pr-3 whitespace-nowrap">${esc(r.next_action_due || '')}</td>
-        <td><a href="${esc(r.url)}" target="_blank" rel="noopener" class="text-plum hover:underline whitespace-nowrap">Open in CRM ›</a></td>
+        <td class="whitespace-nowrap"><a href="${esc(r.url)}" target="_blank" rel="noopener" class="text-plum hover:underline whitespace-nowrap">Open in CRM ›</a>${delBtn(r.id, r.name)}</td>
       </tr>`).join('');
   } catch (e) { $('drill-rows').innerHTML = `<tr><td class="py-4 text-red-700" colspan="8">${esc(e.message)}</td></tr>`; }
 }

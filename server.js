@@ -5,7 +5,7 @@
 const path = require('path');
 const express = require('express');
 const { createClient } = require('@supabase/supabase-js');
-const { syncAll, dealUrl, runJobs, checkAccess } = require('./lib/crm');
+const { syncAll, dealUrl, runJobs, checkAccess, api: crmApi } = require('./lib/crm');
 const { compute, drill, drillPeople, workList, schedule, PCT_COMPLETE, STATUS } = require('./lib/kpi');
 const { syncFunnel, funnelStatus, tagCounts } = require('./lib/funnel');
 const { forecast, changes, takeSnapshot, snapshotDue, saDate } = require('./lib/forecast');
@@ -352,6 +352,24 @@ app.post('/api/goals/targets', auth, managerOnly, async (req, res, next) => {
     const { error } = await db.from('targets').upsert(rows, { onConflict: 'crm_user_id,month' });
     if (error) throw error;
     bust(); res.json({ ok: true, people: Object.keys(latest.shares).length });
+  } catch (e) { next(e); }
+});
+
+// Delete a deal (e.g. a test deal) in the CRM and here. Sales Manager only; permanent.
+app.post('/api/deals/:id/delete', auth, managerOnly, async (req, res, next) => {
+  try {
+    const id = String(req.params.id || '');
+    if (!/^[A-Za-z0-9_-]{6,64}$/.test(id)) return res.status(400).json({ error: 'Not a deal id' });
+    const { data: deal } = await db.from('opportunities').select('id,name').eq('id', id).maybeSingle();
+    if (!deal) return res.status(404).json({ error: 'Deal not found' });
+    try { await crmApi(`/opportunities/${id}`, {}, { method: 'DELETE' }); }
+    catch (e) { if (!/404|not found/i.test(String(e.message))) return res.status(502).json({ error: `The CRM did not delete it: ${e.message}` }); }
+    await db.from('opportunity_stage_history').delete().eq('opportunity_id', id);
+    await db.from('crm_jobs').delete().eq('opportunity_id', id);
+    const { error } = await db.from('opportunities').delete().eq('id', id);
+    if (error) throw error;
+    console.log(`deal deleted by ${req.user.email}: ${deal.name} (${id})`);
+    bust(); res.json({ ok: true, name: deal.name });
   } catch (e) { next(e); }
 });
 
