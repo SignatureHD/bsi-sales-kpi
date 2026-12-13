@@ -307,6 +307,20 @@ app.post('/api/goals/lock', auth, managerOnly, async (req, res, next) => {
   } catch (e) { next(e); }
 });
 
+// Unlock: Sales Manager only, and only before the plan year starts (after that, use a quarterly review).
+app.post('/api/goals/unlock', auth, managerOnly, async (req, res, next) => {
+  try {
+    const data = await loadAll();
+    const year = Number(req.body?.year);
+    const latest = latestPlan(data, year);
+    if (!latest || !latest.locked_at) return res.status(400).json({ error: 'This plan is not locked' });
+    if (saDate().getUTCFullYear() >= year) return res.status(400).json({ error: `${year} has started. Use a quarterly review to change the plan.` });
+    const { error } = await db.from('goals_plans').update({ locked_at: null, locked_by: null, updated_at: new Date().toISOString(), updated_by: req.user.email }).eq('id', latest.id);
+    if (error) throw error;
+    bust(); res.json({ ok: true });
+  } catch (e) { next(e); }
+});
+
 app.post('/api/goals/review', auth, managerOnly, async (req, res, next) => {
   try {
     const data = await loadAll();

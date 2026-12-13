@@ -863,10 +863,11 @@ function drawGoals() {
   const shareTotal = Object.values(p.shares || {}).reduce((s, x) => s + (Number(x) || 0), 0);
   $('goals-status').innerHTML = st + (d.can.edit ? (
     ed ? btn('goals-save', 'Save', true) + (d.exists ? btn('goals-lock', 'Lock the plan') : '')
-       : d.is_latest && d.plan.locked_at ? btn('goals-review', 'Start quarterly review') + btn('goals-targets', `Set ${d.year} targets from the budget`) : '') : '')
+       : d.is_latest && d.plan.locked_at ? (new Date().getFullYear() < d.year ? btn('goals-unlock', 'Unlock') : '') + btn('goals-review', 'Start quarterly review') + btn('goals-targets', `Set ${d.year} targets from the budget`) : '') : '')
     + (ed && Math.abs(shareTotal - 1) > 0.001 ? `<span class="text-xs text-orange-700">Shares add up to ${pct(shareTotal)}, not 100%.</span>` : '');
   if ($('goals-save')) $('goals-save').onclick = saveGoals;
   if ($('goals-lock')) $('goals-lock').onclick = async () => { if (!confirm('Lock this plan? Changes after this need a quarterly review.')) return; try { await api('/api/goals/lock', { method: 'POST', body: JSON.stringify({ year: d.year }) }); renderGoals(); } catch (e) { showError(e.message); } };
+  if ($('goals-unlock')) $('goals-unlock').onclick = async () => { if (!confirm(`Unlock the ${d.year} plan so it can be changed? This is only possible before ${d.year} starts.`)) return; try { await api('/api/goals/unlock', { method: 'POST', body: JSON.stringify({ year: d.year }) }); renderGoals(); } catch (e) { showError(e.message); } };
   if ($('goals-review')) $('goals-review').onclick = async () => { const label = prompt('Name this review', `Q${Math.min(4, Math.floor(new Date().getUTCMonth() / 3) + 1)} review`); if (!label) return; try { await api('/api/goals/review', { method: 'POST', body: JSON.stringify({ year: d.year, label }) }); state.goalsVersion = null; renderGoals(); } catch (e) { showError(e.message); } };
   if ($('goals-targets')) $('goals-targets').onclick = async () => { const base = d.plan.floor || d.plan.goal; if (!confirm(`Replace every person's ${d.year} monthly targets with the budget (${rand(base)}) x their share ÷ 12? The stretch goal (${rand(d.plan.goal)}) stays as the plan for prospecting.`)) return; try { const r = await api('/api/goals/targets', { method: 'POST', body: JSON.stringify({ year: d.year }) }); alert(`Targets set for ${r.people} people.`); } catch (e) { showError(e.message); } };
 
