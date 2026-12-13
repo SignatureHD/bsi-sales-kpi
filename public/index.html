@@ -56,7 +56,7 @@
           <div class="text-lg font-bold text-plum leading-tight">Sales KPI</div>
           <div id="sync-note" class="text-xs text-slate-500"></div>
         </div>
-        <nav id="tabs" class="flex gap-1 bg-slate-100 rounded-lg p-1 text-sm"></nav>
+        <nav id="tabs" class="order-last w-full flex flex-wrap items-center gap-x-1 gap-y-2 text-sm"></nav>
         <button id="settings-btn" hidden title="Settings" class="p-2 rounded-lg text-slate-500 hover:text-plum hover:bg-slate-100">
           <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M10.3 4.3c.4-1.7 2.9-1.7 3.4 0a1.7 1.7 0 0 0 2.6 1.1c1.5-.9 3.3.8 2.4 2.4a1.7 1.7 0 0 0 1 2.5c1.8.4 1.8 2.9 0 3.4a1.7 1.7 0 0 0-1 2.6c.9 1.5-.9 3.3-2.4 2.4a1.7 1.7 0 0 0-2.6 1c-.4 1.8-2.9 1.8-3.4 0a1.7 1.7 0 0 0-2.5-1c-1.6.9-3.3-.9-2.4-2.4a1.7 1.7 0 0 0-1.1-2.6c-1.7-.4-1.7-2.9 0-3.4a1.7 1.7 0 0 0 1.1-2.5c-.9-1.6.8-3.3 2.4-2.4a1.7 1.7 0 0 0 2.5-1.1z"/><circle cx="12" cy="12" r="3"/></svg>
         </button>
@@ -68,6 +68,7 @@
           </button>
           <div id="user-menu" hidden class="absolute right-0 mt-1 w-48 bg-white border border-slate-200 rounded-lg shadow-lg py-1 text-sm z-40">
             <div id="user-email" class="px-3 py-2 text-xs text-slate-500 border-b truncate"></div>
+            <div id="view-as-list" hidden class="border-b py-1"></div>
             <button id="change-pw" class="block w-full text-left px-3 py-2 hover:bg-slate-50">Change password</button>
             <button id="signout" class="block w-full text-left px-3 py-2 hover:bg-slate-50">Sign out</button>
           </div>
@@ -76,6 +77,8 @@
     </header>
 
     <main class="max-w-7xl mx-auto px-4 py-6 space-y-6">
+      <div id="view-as-bar" hidden class="bg-amber-50 border border-amber-300 text-amber-900 rounded-lg px-4 py-2 text-sm flex flex-wrap items-center gap-2"></div>
+      <div id="start-here" hidden class="bg-white border border-plum/30 rounded-xl px-4 py-3 flex flex-wrap items-center gap-x-3 gap-y-2 text-sm"></div>
       <div id="error" hidden class="bg-red-50 border border-red-200 text-red-800 rounded-lg p-3 text-sm"></div>
 
       <div id="view-kpis" class="space-y-6">
@@ -99,7 +102,7 @@
 
         <!-- Team at a glance (whole team only) -->
         <div id="team-cards-wrap" hidden class="bg-white rounded-xl border border-slate-200 p-5 space-y-4">
-          <div><h3 class="font-semibold">Team at a glance</h3><p class="text-xs text-slate-500">This month. Click a person to open their figures.</p></div>
+          <div><h3 class="font-semibold">Team at a glance</h3><p class="text-xs text-slate-500">This month, measured fairly: each person against their own target, and their activity against their own plan. Click a person to open their figures.</p></div>
           <div class="h-48"><canvas id="team-bar-chart"></canvas></div>
           <div id="team-cards" class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4"></div>
         </div>

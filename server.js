@@ -83,19 +83,30 @@ async function auth(req, res, next) {
     const w = whoIs(email, await loadAll());
     if (!w.allowed) return res.status(403).json({ error: 'You do not have access yet. Ask the Sales Manager to add you.' });
     req.user = { email, ...w };
+    // Sales Manager "View as": see the app exactly as a rep sees it. Read only.
+    const asId = String(req.headers['x-view-as'] || '');
+    if (asId && w.isManager) {
+      const { reps } = await loadAll();
+      const rep = reps.find(r => r.active && r.crm_user_id === asId);
+      if (!rep) return res.status(400).json({ error: 'That person is not an active rep' });
+      req.user = { email: (rep.email || '').toLowerCase(), rep, extra: null, isManager: false, canSeeTeam: false, allowed: true, viewAs: { id: rep.crm_user_id, name: rep.name, by: email } };
+      if (req.method !== 'GET') return res.status(403).json({ error: `You are viewing as ${rep.name}. Nothing can be changed in this view.` });
+    }
     next();
   } catch (e) { next(e); }
 }
 
 const managerOnly = (req, res, next) => req.user.isManager ? next() : res.status(403).json({ error: 'Sales Manager only' });
 
-// scope = 'me' | 'team' | <crm user id>. Reps can only see themselves.
-function owners(req, scope) {
+// scope = 'me' | 'team' | <crm user id>.
+// Performance is public (Dec 2026): everyone signed in sees the team's and each person's figures.
+// Private things (work list, plan, review and coaching) use owners(req, scope, { private: true }): reps see only their own.
+function owners(req, scope, { private: priv = false } = {}) {
   if (scope === 'me' || !scope) {
     if (!req.user.rep) throw Object.assign(new Error('You have no deals of your own in the CRM'), { status: 400 });
     return [req.user.rep.crm_user_id];
   }
-  if (!req.user.canSeeTeam) throw Object.assign(new Error('You can only see your own figures'), { status: 403 });
+  if (priv && !req.user.canSeeTeam) throw Object.assign(new Error('You can only see your own'), { status: 403 });
   if (scope === 'team') return null;
   return [scope];
 }
@@ -112,7 +123,8 @@ app.get('/api/me', auth, async (req, res) => {
     email: req.user.email, name: req.user.rep?.name || req.user.extra?.name || req.user.email,
     isManager: req.user.isManager, canSeeTeam: req.user.canSeeTeam,
     crmUserId: req.user.rep?.crm_user_id || null,
-    reps: req.user.canSeeTeam ? reps.filter(r => r.active).map(r => ({ id: r.crm_user_id, name: r.name })) : [],
+    reps: reps.filter(r => r.active).map(r => ({ id: r.crm_user_id, name: r.name })),
+    viewAs: req.user.viewAs || null,
     lastSync: lastSync ? { at: lastSync.finished_at, ok: !lastSync.error } : null,
     stages: Object.keys(PCT_COMPLETE).map(k => ({ step: Number(k), pct_complete: PCT_COMPLETE[k], status: STATUS[k] })),
   });
@@ -889,7 +901,7 @@ app.get('/api/worklist', auth, async (req, res, next) => {
     const data = await loadAll();
     const rn = Object.fromEntries(data.reps.map(r => [r.crm_user_id, r.name]));
     const base = process.env.CRM_APP_URL || 'https://login.signatureai.co.za';
-    res.json(workList(data, owners(req, req.query.scope || 'me')).map(r => ({ ...r, rep: rn[r.owner] || 'Unassigned',
+    res.json(workList(data, owners(req, req.query.scope || 'me', { private: true })).map(r => ({ ...r, rep: rn[r.owner] || 'Unassigned',
       url: `${base}/v2/location/${process.env.CRM_LOCATION_ID}/contacts/detail/${r.contact_id}` })));
   } catch (e) { next(e); }
 });

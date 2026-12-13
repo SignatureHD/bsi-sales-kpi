@@ -12,12 +12,14 @@ const cfg = await fetch('/api/config').then(r => r.json());
 const sb = createClient(cfg.supabaseUrl, cfg.supabaseKey);
 let session = (await sb.auth.getSession()).data.session;
 let me = null;
+const params = new URLSearchParams(location.search);
+const viewAsId = params.get('viewas') || '';
 const state = { goalsYear: new Date().getUTCFullYear() + (new Date().getUTCMonth() >= 9 ? 1 : 0), goalsVersion: null, db: { who: 'team', period: 'month' }, fc: { who: 'team', period: 'next3', year: new Date().getUTCFullYear() }, view: 'me', rep: '', month: new Date().toISOString().slice(0, 7), section: 'targets', actMode: 'week' };
 
 async function api(path, opts = {}) {
   const res = await fetch(path, {
     ...opts,
-    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session?.access_token || ''}`, ...(opts.headers || {}) },
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session?.access_token || ''}`, ...(viewAsId ? { 'X-View-As': viewAsId } : {}), ...(opts.headers || {}) },
   });
   const body = await res.json().catch(() => ({}));
   if (res.status === 401) { showSignin(); throw new Error(body.error || 'Please sign in'); }
@@ -50,19 +52,55 @@ $('settings-btn').addEventListener('click', () => { state.view = 'settings'; ref
 sb.auth.onAuthStateChange((_e, s) => { const had = !!session; session = s; if (s && !had) start(); });
 
 // ---------- layout
+// Top bar grouped by when you use it: Today (daily), This week (Monday and Friday), The year.
+// Performance is public, so everyone sees Dashboard, Forecast and Team. Plan and Review are private (own only for reps).
+function tabGroups() {
+  const rep = !!me.crmUserId, mgr = me.canSeeTeam;
+  return [
+    ['Today', [...(rep || mgr ? [['worklist', 'Work list']] : []), ...(rep ? [['me', 'My figures']] : [])]],
+    ['This week', [['dashboard', 'Dashboard'], ['forecast', 'Forecast'], ['team', 'Team']]],
+    ['The year', [...(mgr ? [['goals', 'Goals']] : []), ...(rep || mgr ? [['plan', mgr ? 'Plan' : 'My plan'], ['review', mgr ? 'Review' : 'My review']] : [])]],
+  ].filter(([, t]) => t.length);
+}
 function renderTabs() {
-  const tabs = [];
-  if (me.crmUserId) tabs.push(['me', 'My figures']);
-  if (me.canSeeTeam) tabs.push(['team', 'Team']);
-  tabs.push(['dashboard', 'Dashboard'], ['forecast', 'Forecast'], ['goals', 'Goals']);
-  if (me.crmUserId || me.canSeeTeam) tabs.push(['worklist', 'Work list']);
-  if (me.crmUserId || me.canSeeTeam) tabs.push(['plan', 'Plan'], ['review', 'Review']);
-  $('tabs').innerHTML = tabs.map(([k, label]) =>
-    `<button data-tab="${k}" class="px-3 py-1.5 rounded-md ${state.view === k ? 'bg-white shadow text-plum font-semibold' : 'text-slate-600'}">${label}</button>`).join('');
+  $('tabs').innerHTML = tabGroups().map(([g, tabs], i) =>
+    `${i ? '<span class="hidden sm:block w-px h-6 bg-slate-200 mx-1"></span>' : ''}<div class="flex items-center gap-1"><span class="text-[10px] uppercase tracking-wide text-slate-400 px-1">${g}</span><div class="flex gap-1 bg-slate-100 rounded-lg p-1">${
+      tabs.map(([k, label]) => `<button data-tab="${k}" class="px-3 py-1.5 rounded-md ${state.view === k ? 'bg-white shadow text-plum font-semibold' : 'text-slate-600'}">${label}</button>`).join('')}</div></div>`).join('');
   $('tabs').querySelectorAll('button').forEach(b => b.onclick = () => { state.view = b.dataset.tab; refresh(); });
   $('rep-pick').hidden = state.view !== 'team';
   $('settings-btn').hidden = !me.isManager;
   $('settings-btn').classList.toggle('text-plum', state.view === 'settings');
+  renderStartHere();
+}
+
+// ---------- Start here: what to do today, by day of the week (South African time)
+function saToday() {
+  const d = new Date(new Date().toLocaleString('en-US', { timeZone: 'Africa/Johannesburg' }));
+  const force = { mon: 1, tue: 2, wed: 3, thu: 4, fri: 5, sat: 6, sun: 0 }[params.get('day')];
+  if (force != null) d.setDate(d.getDate() + ((force - d.getDay() + 7) % 7));
+  return d;
+}
+function dayPlan() {
+  const d = saToday(), wd = d.getDay(), last = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
+  const has = k => tabGroups().some(([, t]) => t.some(([x]) => x === k));
+  const step = (k, label, what) => has(k) ? [{ k, label, what }] : [];
+  let title, steps;
+  if (wd === 1) { title = 'Monday: start the week'; steps = [...step('dashboard', 'Dashboard', 'clear the deals needing action'), ...step('worklist', 'Work list', "plan this week's calls and meetings")]; }
+  else if (wd === 5) { title = 'Friday: forecast call'; steps = [...step('forecast', 'Forecast', 'what changed this week'), ...step('team', 'Team', 'how everyone is tracking'), ...step('worklist', 'Work list', 'set up Monday')]; }
+  else if (wd === 0 || wd === 6) { title = 'Weekend: quick check'; steps = [...step('me', 'My figures', 'where you stand this month'), ...step('team', 'Team', 'how everyone is tracking')]; }
+  else { title = 'Today: work your list'; steps = [...step('worklist', 'Work list', 'calls, emails and meetings'), ...step('me', 'My figures', 'is your activity on track?')]; }
+  if (d.getDate() >= last - 5) steps.push(...step('review', me.canSeeTeam ? 'Review' : 'My review', 'month-end: complete the review'));
+  const open = wd === 1 ? 'dashboard' : wd === 5 ? 'forecast' : (wd === 0 || wd === 6) ? (me.crmUserId ? 'me' : 'team') : (has('worklist') ? 'worklist' : 'dashboard');
+  return { title, steps, open: has(open) ? open : steps[0]?.k || 'dashboard' };
+}
+function renderStartHere() {
+  const el = $('start-here');
+  if (state.view === 'settings') { el.hidden = true; return; }
+  const p = dayPlan();
+  el.hidden = !p.steps.length;
+  el.innerHTML = `<span class="font-semibold text-plum">Start here · ${esc(p.title)}</span>` + p.steps.map((s, i) =>
+    `<button data-go="${s.k}" class="flex items-center gap-1.5 rounded-full px-3 py-1 ${state.view === s.k ? 'bg-plum text-white' : 'bg-plum-light text-plum-dark hover:bg-plum/20'}"><b>${i + 1}</b> ${esc(s.label)}<span class="${state.view === s.k ? 'text-white/80' : 'text-slate-500'}">· ${esc(s.what)}</span></button>`).join('<span class="text-slate-300">›</span>');
+  el.querySelectorAll('[data-go]').forEach(b => b.onclick = () => { state.view = b.dataset.go; if (state.view === 'team') state.rep = ''; refresh(); });
 }
 
 function scope() { return state.view === 'team' ? (state.rep || 'team') : 'me'; }
@@ -430,22 +468,32 @@ function renderKpis(k) {
 
 
 // Team at a glance: one card per person (target ring, activity bars) and a closed-won-against-target chart.
+// Fair comparison (Dec 2026): each person against their OWN target and their OWN activity plan, so
+// someone carrying 5% of the target isn't ranked against someone carrying 47.5% in rands.
+function activityScore(r) {
+  const parts = [[r.finding.attempts, r.finding.need.attempts], [r.measures.meetings.value, r.measures.meetings.target], [r.measures.quotes.value, r.measures.quotes.target]]
+    .filter(([, t]) => Math.ceil(t || 0) > 0).map(([v, t]) => Math.min(1, v / Math.ceil(t)));
+  return parts.length ? parts.reduce((a, x) => a + x, 0) / parts.length : null;
+}
 function renderTeamCards(k) {
-  const people = (k.byRep || []).filter(r => r.month_view.target || r.month_view.total || r.pipeline_view.forecast_value);
+  const people = (k.byRep || []).filter(r => r.month_view.target || r.month_view.total || r.pipeline_view.forecast_value)
+    .map(r => ({ ...r, pT: r.month_view.target ? r.month_view.total / r.month_view.target : null, pA: activityScore(r) }))
+    .sort((a, b) => (b.pT ?? -1) - (a.pT ?? -1) || (b.pA ?? -1) - (a.pA ?? -1));
   $('team-cards-wrap').hidden = !people.length;
   if (!people.length) return;
   $('team-cards').innerHTML = people.map((r, i) => {
-    const v = r.month_view, p = v.target ? v.total / v.target : null, pv = pipelineVerdict(r);
+    const v = r.month_view, pv = pipelineVerdict(r);
     const pill = { good: 'bg-green-100 text-green-800', met: 'bg-green-100 text-green-800', close: 'bg-amber-100 text-amber-800', behind: 'bg-red-100 text-red-800', none: 'bg-slate-100 text-slate-600' }[pv.status];
-    return `<div data-rep-card="${esc(r.id)}" role="button" tabindex="0" class="rounded-xl border border-slate-200 p-4 cursor-pointer hover:border-plum hover:shadow-sm">
+    return `<div data-rep-card="${esc(r.id)}" role="button" tabindex="0" class="rounded-xl border ${r.id === me.crmUserId ? 'border-plum' : 'border-slate-200'} p-4 cursor-pointer hover:border-plum hover:shadow-sm">
       <div class="flex items-center gap-3">
-        ${ringBox(`tc-ring-${i}`, p == null ? '–' : pct(p), 'of target', 'h-20 w-20')}
-        <div class="min-w-0"><div class="font-semibold truncate">${esc(r.name)}</div>
-          <div class="text-sm num">${rand(v.total)} <span class="text-slate-500">of ${v.target ? rand(v.target) : '–'}</span></div>
-          ${v.stretch ? `<div class="text-xs text-slate-500 num">Stretch ${rand(v.stretch)}</div>` : ''}
+        ${ringBox(`tc-ring-${i}`, r.pT == null ? '–' : pct(r.pT), 'of target', 'h-20 w-20')}
+        <div class="min-w-0"><div class="font-semibold truncate">${esc(r.name)}${r.id === me.crmUserId ? ' <span class="text-xs text-plum">(you)</span>' : ''}</div>
+          <div class="text-sm"><b class="num">${r.pT == null ? '–' : pct(r.pT)}</b> of own target</div>
+          <div class="text-sm"><b class="num ${r.pA == null ? '' : r.pA >= 1 ? 'text-green-700' : r.pA < 0.6 ? 'text-orange-600' : ''}">${r.pA == null ? '–' : pct(r.pA)}</b> of activity plan</div>
           <span class="inline-block text-xs rounded-full px-2 py-0.5 mt-1 ${pill}">${pv.short > 0 ? 'Short ' + rand(pv.short) + ' in quotes' : VERDICT[pv.status][0].toLowerCase()}</span></div>
       </div>
-      <div class="mt-3">
+      <div class="text-xs text-slate-500 num mt-2">${rand(v.total)} of ${v.target ? rand(v.target) : '–'}${v.stretch ? ` · stretch ${rand(v.stretch)}` : ''}</div>
+      <div class="mt-2">
         ${pbar('Calls and emails', r.finding.attempts, r.finding.need.attempts)}
         ${pbar('New-client meetings', r.measures.meetings.value, r.measures.meetings.target)}
         ${pbar('Quotes sent', r.measures.quotes.value, r.measures.quotes.target)}
@@ -453,14 +501,14 @@ function renderTeamCards(k) {
       ${r.warnings.stale ? `<div class="text-xs text-red-700 mt-2">${r.warnings.stale} deal${r.warnings.stale > 1 ? 's' : ''} with no next step</div>` : ''}
     </div>`;
   }).join('');
-  people.forEach((r, i) => ring(`tc-ring-${i}`, r.month_view.target ? r.month_view.total / r.month_view.target : null));
+  people.forEach((r, i) => ring(`tc-ring-${i}`, r.pT));
   $('team-cards').querySelectorAll('[data-rep-card]').forEach(c => c.onclick = () => { state.view = 'team'; state.rep = c.dataset.repCard; $('rep-pick').value = state.rep; refresh(); });
+  const capPct = x => x == null ? null : Math.round(Math.min(x, 1.5) * 100);
   dbChart('team-bar-chart', { type: 'bar', data: { labels: people.map(r => r.name), datasets: [
-    { label: 'Closed won (invoiced + due)', data: people.map(r => r.month_view.total), backgroundColor: '#83488E', borderRadius: 4 },
-    { label: 'Target', data: people.map(r => r.month_view.target), backgroundColor: '#92B5B5', borderRadius: 4 },
-    ...(people.some(r => r.month_view.stretch) ? [{ label: 'Stretch', data: people.map(r => r.month_view.stretch || 0), backgroundColor: '#E9DDEC', borderRadius: 4 }] : []),
-  ] }, options: { indexAxis: 'y', maintainAspectRatio: false, plugins: { legend: { position: 'bottom', labels: { boxWidth: 12 } }, tooltip: { callbacks: { label: c => `${c.dataset.label}: ${rand(c.parsed.x)}` } } },
-    scales: { x: { ticks: { callback: kR }, grid: { color: '#EEF1F7' } }, y: { grid: { display: false } } },
+    { label: '% of own target (closed won)', data: people.map(r => capPct(r.pT)), backgroundColor: '#83488E', borderRadius: 4 },
+    { label: '% of own activity plan', data: people.map(r => capPct(r.pA)), backgroundColor: '#92B5B5', borderRadius: 4 },
+  ] }, options: { indexAxis: 'y', maintainAspectRatio: false, plugins: { legend: { position: 'bottom', labels: { boxWidth: 12 } }, tooltip: { callbacks: { label: c => `${c.dataset.label}: ${c.parsed.x}%` } } },
+    scales: { x: { min: 0, suggestedMax: 100, ticks: { callback: v => v + '%' }, grid: { color: c => c.tick?.value === 100 ? '#5E2F67' : '#EEF1F7', lineWidth: c => c.tick?.value === 100 ? 2 : 1 } }, y: { grid: { display: false } } },
     onClick: (_e, els) => { if (els.length) { state.rep = people[els[0].index].id; $('rep-pick').value = state.rep; refresh(); } } } });
 }
 
@@ -1011,7 +1059,7 @@ function drawPlan() {
   const st = locked ? ['Agreed and locked', 'bg-green-50 border-green-500 text-green-800'] : (p.signed.rep || p.signed.manager) ? ['Waiting for the second sign-off', 'bg-orange-50 border-orange-400 text-orange-800'] : [p.exists ? 'Draft: not signed' : 'New plan: not saved yet', 'bg-slate-50 border-slate-300 text-slate-700'];
   const t = p.team, tOff = t && Math.abs(t.business - t.budget) > 50;
   $('plan-status').innerHTML = `<div class="rounded-lg border-l-4 px-4 py-2 text-sm ${st[1]}">${st[0]}${p.updated ? ` · last changed ${new Date(p.updated.at).toLocaleString('en-ZA')} by ${esc(p.updated.by)}` : ''}</div>`
-    + (t ? `<div class="rounded-lg border-l-4 px-4 py-2 text-sm mt-2 ${tOff ? 'bg-red-50 border-red-400 text-red-800' : 'bg-green-50 border-green-500 text-green-800'}">
+    + (t && p.can.business ? `<div class="rounded-lg border-l-4 px-4 py-2 text-sm mt-2 ${tOff ? 'bg-red-50 border-red-400 text-red-800' : 'bg-green-50 border-green-500 text-green-800'}">
       <b>Team ${p.year}:</b> budget ${rand(t.budget)} · stretch ${rand(t.stretch)} · business needs set ${rand(t.business)}${tOff ? ` (short ${rand(t.budget - t.business)})` : ''} · commitments ${rand(t.committed)}
       <div class="text-xs mt-1">${t.people.map(x => `${esc(x.name)}: ${rand(x.business)}${Math.abs(x.business - x.budget_share) > 12 ? ` <b>(should be ${rand(x.budget_share)})</b>` : ''}`).join(' · ')}</div></div>` : '');
   $('plan-save').hidden = !canEdit;
@@ -1474,7 +1522,19 @@ async function start() {
     me = await api('/api/me');
   } catch (e) { $('signin-msg').textContent = e.message; showSignin(); return; }
   $('signin').hidden = true; $('app').hidden = false;
-  if (!me.crmUserId) state.view = 'team';
+  if (me.crmUserId && !me.canSeeTeam) state.db.who = me.crmUserId; // a rep's Dashboard opens on their own deals
+  state.view = dayPlan().open; // the app opens on the right page for the day
+  if (me.viewAs) {
+    $('view-as-bar').hidden = false;
+    $('view-as-bar').innerHTML = `<b>You are viewing the app as ${esc(me.viewAs.name)}.</b> This is exactly what they see. Nothing can be changed here. <button id="view-as-close" class="ml-auto underline font-semibold">Close this view</button>`;
+    $('view-as-close').onclick = () => { if (window.opener) window.close(); else location.href = location.pathname; };
+    document.title = `${me.viewAs.name}'s view · BSI Sales KPI`;
+  } else if (me.isManager) {
+    const others = me.reps.filter(r => r.id !== me.crmUserId);
+    $('view-as-list').hidden = !others.length;
+    $('view-as-list').innerHTML = '<div class="px-3 pt-1 text-xs text-slate-400">See the app as</div>' + others.map(r =>
+      `<a href="?viewas=${encodeURIComponent(r.id)}" target="_blank" rel="noopener" class="block px-3 py-1.5 hover:bg-slate-50">${esc(r.name)}</a>`).join('');
+  }
   $('rep-pick').innerHTML = '<option value="">Whole team</option>' + me.reps.map(r => `<option value="${esc(r.id)}">${esc(r.name)}</option>`).join('');
   $('user-name').textContent = me.name;
   $('user-initials').textContent = me.name.split(/\s+/).map(w => w[0]).slice(0, 2).join('').toUpperCase();

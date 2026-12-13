@@ -101,3 +101,25 @@ CRM key scopes needed (read): contacts, locations/tags, calendars, calendars/eve
 - Attempts: a contact note starting with `Call` (Linkus calls), plus emails, WhatsApps, SMS and calls sent from the CRM.
 - Meetings: CRM calendars named `New meeting` and `Client meeting`. A booking counts as held once its time has passed, unless cancelled or no-show.
 - Needs worked back from the target with Nonstop Sales Boom p54 ratios (70% new, 38%, 39%, 29%), editable under Settings > Ratio overrides or in the plan.
+
+## How the app is laid out (Dec 2026)
+
+The top bar is grouped by when you use it:
+
+- **Today**: Work list, My figures (daily)
+- **This week**: Dashboard (Monday), Forecast (Friday call), Team
+- **The year**: Goals (Sales Manager), Plan, Review (reps see "My plan" and "My review")
+
+The app opens on the right page for the day (South African time): Monday opens the Dashboard,
+Friday opens the Forecast, Tuesday to Thursday open the Work list, weekends open My figures.
+A "Start here" line under the top bar shows the steps for the day; in the last days of the
+month it adds the monthly review.
+
+**Performance is public, feedback is private.** Everyone signed in sees the team's and each
+person's figures (My figures/Team, Dashboard, Forecast). Work lists, plans and reviews
+(coaching) stay private: a rep sees only their own. The Team view compares people fairly:
+% of their own target and % of their own activity plan (calls and emails, new-client meetings,
+quotes), not rands.
+
+**View as (Sales Manager only).** Your name menu > "See the app as" opens a separate tab showing
+exactly what that person sees. Nothing can be changed in that view.
