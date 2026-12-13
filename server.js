@@ -323,7 +323,8 @@ app.post('/api/goals/review', auth, managerOnly, async (req, res, next) => {
   } catch (e) { next(e); }
 });
 
-// Sets each person's monthly targets for the year from the plan (goal x share, spread evenly).
+// Sets each person's monthly targets for the year from the plan's budget (the floor; the goal if no floor),
+// x share, spread evenly. The goal stays the stretch that the prospecting activity is planned on.
 app.post('/api/goals/targets', auth, managerOnly, async (req, res, next) => {
   try {
     const data = await loadAll();
@@ -332,7 +333,7 @@ app.post('/api/goals/targets', auth, managerOnly, async (req, res, next) => {
     if (!latest) return res.status(404).json({ error: 'Save the plan first' });
     const now = new Date().toISOString();
     const rows = Object.entries(latest.shares || {}).flatMap(([id, share]) => Array.from({ length: 12 }, (_, i) => ({
-      crm_user_id: id, month: `${year}-${String(i + 1).padStart(2, '0')}-01`, budget_zar: Math.round(latest.goal * Number(share) / 12 * 100) / 100, updated_by: req.user.email, updated_at: now })));
+      crm_user_id: id, month: `${year}-${String(i + 1).padStart(2, '0')}-01`, budget_zar: Math.round((latest.floor || latest.goal) * Number(share) / 12 * 100) / 100, updated_by: req.user.email, updated_at: now })));
     if (!rows.length) return res.status(400).json({ error: 'Give each person a share first' });
     const { error } = await db.from('targets').upsert(rows, { onConflict: 'crm_user_id,month' });
     if (error) throw error;

@@ -863,12 +863,12 @@ function drawGoals() {
   const shareTotal = Object.values(p.shares || {}).reduce((s, x) => s + (Number(x) || 0), 0);
   $('goals-status').innerHTML = st + (d.can.edit ? (
     ed ? btn('goals-save', 'Save', true) + (d.exists ? btn('goals-lock', 'Lock the plan') : '')
-       : d.is_latest && d.plan.locked_at ? btn('goals-review', 'Start quarterly review') + btn('goals-targets', `Set ${d.year} targets from this plan`) : '') : '')
+       : d.is_latest && d.plan.locked_at ? btn('goals-review', 'Start quarterly review') + btn('goals-targets', `Set ${d.year} targets from the budget`) : '') : '')
     + (ed && Math.abs(shareTotal - 1) > 0.001 ? `<span class="text-xs text-orange-700">Shares add up to ${pct(shareTotal)}, not 100%.</span>` : '');
   if ($('goals-save')) $('goals-save').onclick = saveGoals;
   if ($('goals-lock')) $('goals-lock').onclick = async () => { if (!confirm('Lock this plan? Changes after this need a quarterly review.')) return; try { await api('/api/goals/lock', { method: 'POST', body: JSON.stringify({ year: d.year }) }); renderGoals(); } catch (e) { showError(e.message); } };
   if ($('goals-review')) $('goals-review').onclick = async () => { const label = prompt('Name this review', `Q${Math.min(4, Math.floor(new Date().getUTCMonth() / 3) + 1)} review`); if (!label) return; try { await api('/api/goals/review', { method: 'POST', body: JSON.stringify({ year: d.year, label }) }); state.goalsVersion = null; renderGoals(); } catch (e) { showError(e.message); } };
-  if ($('goals-targets')) $('goals-targets').onclick = async () => { if (!confirm(`Replace every person's ${d.year} monthly targets with goal x share ÷ 12?`)) return; try { const r = await api('/api/goals/targets', { method: 'POST', body: JSON.stringify({ year: d.year }) }); alert(`Targets set for ${r.people} people.`); } catch (e) { showError(e.message); } };
+  if ($('goals-targets')) $('goals-targets').onclick = async () => { const base = d.plan.floor || d.plan.goal; if (!confirm(`Replace every person's ${d.year} monthly targets with the budget (${rand(base)}) x their share ÷ 12? The stretch goal (${rand(d.plan.goal)}) stays as the plan for prospecting.`)) return; try { const r = await api('/api/goals/targets', { method: 'POST', body: JSON.stringify({ year: d.year }) }); alert(`Targets set for ${r.people} people.`); } catch (e) { showError(e.message); } };
 
   // The flag that can't be hidden
   const dr = d.drift;
@@ -878,7 +878,7 @@ function drawGoals() {
       At this rate you need <b class="num">${Math.ceil(dr.new_clients_at_actual)}</b> new clients, not ${Math.ceil(dr.new_clients_planned)}. Adopt the actual figure at the next quarterly review.</div></div>` : '';
 
   // Step 1
-  $('goals-step1').innerHTML = line('Revenue goal', inp('goal', p.goal)) + line('Floor (minimum)', inp('floor', p.floor))
+  $('goals-step1').innerHTML = line('Stretch goal', inp('goal', p.goal)) + line('Budget (what the business needs)', inp('floor', p.floor))
     + line('Already secured when the plan was set', inp('secured_start', p.secured_start))
     + (d.exists ? line('Won since then', rand(d.numbers.team.won_since)) : '')
     + line('Still to find', rand(n.team.still), true)
@@ -887,7 +887,7 @@ function drawGoals() {
   // Step 2
   $('goals-step2').innerHTML = line('Average first sale per new client', inp('avg_first_sale', p.avg_first_sale))
     + line('Actual so far this year', a.avg_first_sale ? `${rand(a.avg_first_sale)} <span class="text-xs text-slate-500">(${a.new_clients} new)</span>` : '<span class="text-slate-400">No new clients won yet</span>')
-    + `<div class="rounded-lg bg-plum-light/60 p-3 mt-2"><div class="text-xs text-slate-600">New clients needed</div><div class="text-2xl font-bold num text-plum">${Math.ceil(n.team.new_clients)}</div><div class="text-xs text-slate-500">Net new revenue ÷ average first sale${n.floor ? ` · at the floor: ${Math.ceil(n.floor.new_clients)}` : ''}</div></div>`;
+    + `<div class="rounded-lg bg-plum-light/60 p-3 mt-2"><div class="text-xs text-slate-600">New clients needed</div><div class="text-2xl font-bold num text-plum">${Math.ceil(n.team.new_clients)}</div><div class="text-xs text-slate-500">Net new revenue ÷ average first sale${n.floor ? ` · at the budget: ${Math.ceil(n.floor.new_clients)}` : ''}</div></div>`;
   // Step 3
   $('goals-step3').innerHTML = line('Prequalified who buy', inp('prequal_to_sale', p.prequal_to_sale, '%')) + line('Leads who prequalify', inp('lead_to_prequal', p.lead_to_prequal, '%')) + line('Contacts who become leads', inp('contact_to_lead', p.contact_to_lead, '%'))
     + `<div class="grid grid-cols-3 gap-2 mt-2">${[['Prequalified', n.team.prequalified], ['Leads', n.team.leads], ['Contacts', n.team.contacts]].map(([l, v]) => `<div class="rounded-lg bg-plum-light/60 p-2 text-center"><div class="text-xs text-slate-600">${l}</div><div class="text-xl font-bold num text-plum">${Math.ceil(v)}</div><div class="text-xs text-slate-500">a year</div></div>`).join('')}</div>

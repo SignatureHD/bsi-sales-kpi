@@ -17,7 +17,7 @@ Colleen Francis, Nonstop Sales Boom pp50-54, one sheet per year (table `goals_pl
 2. **New clients needed** = net new revenue goal / average first sale per new client.
 3. **Activity** = new clients / prequalified->sale / lead->prequalified / contact->lead (p54), per year, month and week, plus one call or message a day per new client needed.
 
-Each person carries a share. The Sales Manager edits; everyone can see it. **Lock** the plan in January; a **quarterly review** saves a new version next to the original (it starts from the secured figure on that day). **Set targets from this plan** writes goal x share / 12 into each person's monthly targets.
+Each person carries a share. The Sales Manager edits; everyone can see it. **Lock** the plan in January; a **quarterly review** saves a new version next to the original (it starts from the secured figure on that day). **Set targets from the budget** writes budget (the floor) x share / 12 into each person's monthly targets; the stretch goal stays the basis for the prospecting activity.
 
 The actual average first sale (new clients won this year: no Client tag, never invoiced before) and the actual activity are shown next to the plan and can't be switched off; if the first sale drifts more than 20-25% from the plan, a flag says how many new clients are really needed.
 
