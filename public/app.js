@@ -152,6 +152,7 @@ function renderMonthStrip(k) {
       <div class="flex-1">
         <div class="text-sm text-slate-500">${esc(name)}</div>
         <div class="text-3xl font-bold num">${rand(v.total)} <span class="text-lg text-slate-500 font-semibold">of ${v.target ? rand(v.target) + ' target' : 'no target set'}</span></div>
+        ${v.stretch ? `<div class="text-sm text-slate-500 num">Stretch ${rand(v.stretch)} · ${pct(v.total / v.stretch)} of the way there</div>` : ''}
         <div class="grid gap-3 grid-cols-2 lg:grid-cols-5 mt-4">
           ${tile('Invoiced so far', rand(v.invoiced), '', m('invoiced', 'Invoices this month'))}
           ${tile('Due from closed won', rand(v.due_not_invoiced), 'Not yet invoiced')}
@@ -441,6 +442,7 @@ function renderTeamCards(k) {
         ${ringBox(`tc-ring-${i}`, p == null ? '–' : pct(p), 'of target', 'h-20 w-20')}
         <div class="min-w-0"><div class="font-semibold truncate">${esc(r.name)}</div>
           <div class="text-sm num">${rand(v.total)} <span class="text-slate-500">of ${v.target ? rand(v.target) : '–'}</span></div>
+          ${v.stretch ? `<div class="text-xs text-slate-500 num">Stretch ${rand(v.stretch)}</div>` : ''}
           <span class="inline-block text-xs rounded-full px-2 py-0.5 mt-1 ${pill}">${pv.short > 0 ? 'Short ' + rand(pv.short) + ' in quotes' : VERDICT[pv.status][0].toLowerCase()}</span></div>
       </div>
       <div class="mt-3">
@@ -456,6 +458,7 @@ function renderTeamCards(k) {
   dbChart('team-bar-chart', { type: 'bar', data: { labels: people.map(r => r.name), datasets: [
     { label: 'Closed won (invoiced + due)', data: people.map(r => r.month_view.total), backgroundColor: '#83488E', borderRadius: 4 },
     { label: 'Target', data: people.map(r => r.month_view.target), backgroundColor: '#92B5B5', borderRadius: 4 },
+    ...(people.some(r => r.month_view.stretch) ? [{ label: 'Stretch', data: people.map(r => r.month_view.stretch || 0), backgroundColor: '#E9DDEC', borderRadius: 4 }] : []),
   ] }, options: { indexAxis: 'y', maintainAspectRatio: false, plugins: { legend: { position: 'bottom', labels: { boxWidth: 12 } }, tooltip: { callbacks: { label: c => `${c.dataset.label}: ${rand(c.parsed.x)}` } } },
     scales: { x: { ticks: { callback: kR }, grid: { color: '#EEF1F7' } }, y: { grid: { display: false } } },
     onClick: (_e, els) => { if (els.length) { state.rep = people[els[0].index].id; $('rep-pick').value = state.rep; refresh(); } } } });
@@ -590,7 +593,7 @@ async function renderForecast() {
   const share = t.budget ? t.expected / t.budget : null;
   const box = inner => `<div class="bg-white rounded-xl border border-slate-200 p-4">${inner}</div>`;
   $('fc-summary').innerHTML = [
-    box(`<div class="text-sm text-slate-500">Target</div><div class="text-2xl font-bold num mt-1">${rand(t.budget)}</div><div class="text-xs text-slate-500 mt-1">${esc(label)}</div>`),
+    box(`<div class="text-sm text-slate-500">Target</div><div class="text-2xl font-bold num mt-1">${rand(t.budget)}</div><div class="text-xs text-slate-500 mt-1">${esc(label)}${t.stretch > t.budget + 1 ? ` · stretch ${rand(t.stretch)}` : ''}</div>`),
     box(`<div class="text-sm text-slate-500">Closed won</div><div class="text-2xl font-bold num mt-1">${rand(t.expected)}</div>
       <div class="h-2 bg-slate-100 rounded-full mt-2 overflow-hidden"><div class="h-2" style="width:${share == null ? 0 : Math.min(100, share * 100)}%;background:${shareTone(share)}"></div></div><div class="text-xs text-slate-500 mt-1">${share == null ? '' : pct(share) + ' of target'}</div>`),
     box(`<div class="text-sm text-slate-500">Pipeline</div><div class="text-2xl font-bold num mt-1">${rand(t.quoted)}</div><div class="text-xs text-slate-500 mt-1">Quotes out, not yet won</div>`),
@@ -642,7 +645,8 @@ function drawMonths(rows, d) {
   if (rows.length > 1) dbChart('fc-month-chart', { data: { labels: rows.map(r => monthName(r.month)), datasets: [
     { type: 'bar', label: 'Closed won', stack: 'f', data: rows.map(r => r.expected), backgroundColor: '#83488E', borderRadius: 4, order: 2 },
     { type: 'bar', label: 'Pipeline', stack: 'f', data: rows.map(r => r.past ? 0 : r.quoted), backgroundColor: '#F2C48D', borderRadius: 4, order: 2 },
-    { type: 'line', label: 'Target', data: rows.map(r => r.budget || null), borderColor: '#5E2F67', borderWidth: 2, pointRadius: 2, stepped: 'middle', order: 1 },
+    { type: 'line', label: 'Target', stack: 't', data: rows.map(r => r.budget || null), borderColor: '#5E2F67', borderWidth: 2, pointRadius: 2, stepped: 'middle', order: 1 },
+    ...(rows.some(r => r.stretch > r.budget + 1) ? [{ type: 'line', label: 'Stretch', stack: 's', data: rows.map(r => r.stretch || null), borderColor: '#5E2F67', borderWidth: 2, borderDash: [6, 4], pointRadius: 0, stepped: 'middle', order: 0 }] : []),
   ] }, options: { maintainAspectRatio: false, interaction: { mode: 'index', intersect: false },
     plugins: { legend: { position: 'bottom', labels: { boxWidth: 12 } }, tooltip: { callbacks: { label: c => `${c.dataset.label}: ${rand(c.parsed.y)}` } } },
     scales: { y: { stacked: true, ticks: { callback: kR }, grid: { color: '#EEF1F7' } }, x: { stacked: true, grid: { display: false } } },
@@ -791,6 +795,7 @@ async function renderDashboard() {
   dbChart('db-inv-chart', { data: { labels: lbl, datasets: [
     { type: 'bar', label: 'Invoiced', data: d.invoiced.map(m => m.invoiced), backgroundColor: C.plum, borderRadius: 4, order: 2 },
     { type: 'line', label: 'Target', data: d.invoiced.map(m => m.target || null), borderColor: C.water, borderWidth: 2, pointRadius: 2, stepped: 'middle', order: 1 },
+    ...(d.invoiced.some(m => m.stretch > m.target + 1) ? [{ type: 'line', label: 'Stretch', data: d.invoiced.map(m => m.stretch || null), borderColor: C.dark, borderWidth: 2, borderDash: [6, 4], pointRadius: 0, stepped: 'middle', order: 0 }] : []),
   ] }, options: { maintainAspectRatio: false, interaction: { mode: 'index', intersect: false },
     plugins: { legend: { position: 'bottom', labels: { boxWidth: 12 } }, tooltip: { callbacks: { label: c => `${c.dataset.label}: ${rand(c.parsed.y)}` } } },
     scales: { y: { ticks: { callback: kR }, grid: { color: '#EEF1F7' } }, x: { grid: { display: false } } } } });
@@ -964,30 +969,37 @@ function drawPlan() {
   const inp = (attrs, value, editable, w = 'w-28') => editable
     ? `<input ${attrs} value="${esc(value)}" class="${w} border border-slate-300 rounded px-2 py-1 text-right" />`
     : `<span>${esc(value)}</span>`;
-  $('plan-head').innerHTML = `<tr class="text-left text-slate-500 border-b"><th class="py-2 pr-3">Month</th><th class="pr-3 text-right">Business needs (R)</th><th class="pr-3 text-right">I commit to (R)</th><th class="pr-3">Note</th><th class="pr-3 text-right">Prospects</th><th class="pr-3 text-right">Leads</th><th class="pr-3 text-right">Meetings</th><th class="pr-3 text-right">Proposals</th><th class="pr-3 text-right">Small quotes</th></tr>`;
-  const r = p.ratios;
+  $('plan-head').innerHTML = `<tr class="text-left text-slate-500 border-b"><th class="py-2 pr-3">Month</th><th class="pr-3 text-right">Business needs (R)</th><th class="pr-3 text-right">Stretch (R)</th><th class="pr-3 text-right">I commit to (R)</th><th class="pr-3">Note</th><th class="pr-3 text-right">Prospects</th><th class="pr-3 text-right">Leads</th><th class="pr-3 text-right">Meetings</th><th class="pr-3 text-right">Proposals</th><th class="pr-3 text-right">Small quotes</th></tr>`;
+  const r = p.ratios, g = p.goals, factor = g ? g.factor : 1;
+  // Activity is planned on the stretch; prospects and leads come from the Goals sheet when there is one.
+  const act = amount => { const n = needsFor(amount, r); return g && g.prospects_month != null ? { ...n, prospects: g.prospects_month, leads: g.leads_month } : n; };
   const rows = [];
   for (let q = 0; q < 4; q++) {
     for (let k = q * 3; k < q * 3 + 3; k++) {
-      const m = p.months[k], n = needsFor(m.committed_zar, r);
+      const m = p.months[k], stretch = m.business_zar * factor, n = act(stretch);
       rows.push(`<tr class="border-b border-slate-100"><td class="py-1.5 pr-3">${MONTHS[k]}</td>
         <td class="pr-3 text-right">${inp(`data-k="${k}" data-f="business_zar"`, fmtRand(m.business_zar), canEdit && p.can.business)}</td>
+        <td class="pr-3 text-right text-slate-500">${fmtRand(stretch)}</td>
         <td class="pr-3 text-right">${inp(`data-k="${k}" data-f="committed_zar"`, fmtRand(m.committed_zar), canEdit)}</td>
         <td class="pr-3">${canEdit ? `<input data-k="${k}" data-f="note" value="${esc(m.note)}" placeholder="e.g. WSP/ATR season" class="w-full min-w-[12rem] border border-slate-300 rounded px-2 py-1" />` : esc(m.note)}</td>
         <td class="pr-3 text-right">${Math.ceil(n.prospects)}</td><td class="pr-3 text-right">${Math.ceil(n.leads)}</td><td class="pr-3 text-right">${Math.ceil(n.meetings)}</td><td class="pr-3 text-right">${Math.ceil(n.proposals)}</td><td class="pr-3 text-right">${Math.ceil(n.small)}</td></tr>`);
     }
-    const qm = p.months.slice(q * 3, q * 3 + 3), qb = qm.reduce((a, m) => a + m.business_zar, 0), qc = qm.reduce((a, m) => a + m.committed_zar, 0), qn = needsFor(qc, r);
-    rows.push(`<tr class="bg-slate-50 font-semibold border-b"><td class="py-2 pr-3">Q${q + 1}</td><td class="pr-3 text-right">${rand(qb)}</td><td class="pr-3 text-right">${rand(qc)}</td>
+    const qm = p.months.slice(q * 3, q * 3 + 3), qb = qm.reduce((a, m) => a + m.business_zar, 0), qc = qm.reduce((a, m) => a + m.committed_zar, 0);
+    const qn = qm.map(m => act(m.business_zar * factor)).reduce((a, n) => ({ prospects: a.prospects + n.prospects, leads: a.leads + n.leads, meetings: a.meetings + n.meetings, proposals: a.proposals + n.proposals, small: a.small + n.small }), { prospects: 0, leads: 0, meetings: 0, proposals: 0, small: 0 });
+    rows.push(`<tr class="bg-slate-50 font-semibold border-b"><td class="py-2 pr-3">Q${q + 1}</td><td class="pr-3 text-right">${rand(qb)}</td><td class="pr-3 text-right text-slate-500">${rand(qb * factor)}</td><td class="pr-3 text-right">${rand(qc)}</td>
       <td class="pr-3 font-normal">${canEdit ? `<input data-q="${q}" value="${esc(p.quarter_focus[q] || '')}" placeholder="Quarter focus, e.g. build pipeline" class="w-full min-w-[12rem] border border-slate-300 rounded px-2 py-1" />` : `<i>${esc(p.quarter_focus[q] || '')}</i>`}</td>
-      <td class="pr-3 text-right">${Math.ceil(qn.meetings)}</td><td class="pr-3 text-right">${Math.ceil(qn.proposals)}</td><td class="pr-3 text-right">${Math.ceil(qn.small)}</td></tr>`);
+      <td class="pr-3 text-right">${Math.ceil(qn.prospects)}</td><td class="pr-3 text-right">${Math.ceil(qn.leads)}</td><td class="pr-3 text-right">${Math.ceil(qn.meetings)}</td><td class="pr-3 text-right">${Math.ceil(qn.proposals)}</td><td class="pr-3 text-right">${Math.ceil(qn.small)}</td></tr>`);
   }
   $('plan-body').innerHTML = rows.join('');
-  const tb = p.months.reduce((a, m) => a + m.business_zar, 0), tc = p.months.reduce((a, m) => a + m.committed_zar, 0), tn = needsFor(tc, r);
+  const tb = p.months.reduce((a, m) => a + m.business_zar, 0), tc = p.months.reduce((a, m) => a + m.committed_zar, 0);
+  const tn = p.months.map(m => act(m.business_zar * factor)).reduce((a, n) => ({ meetings: a.meetings + n.meetings, proposals: a.proposals + n.proposals, small: a.small + n.small, prospects: a.prospects + n.prospects }), { meetings: 0, proposals: 0, small: 0, prospects: 0 });
+  const off = g && g.budget_share > 0 && Math.abs(tb - g.budget_share) > 12;
   $('plan-summary').innerHTML = [
-    stat('Business needs', rand(tb), `${p.year}`),
+    stat('Business needs (budget)', rand(tb), g ? (off ? `Should be ${rand(g.budget_share)} (${Math.round(g.share * 1000) / 10}% of the budget)` : `${Math.round(g.share * 1000) / 10}% of the ${p.year} budget`) : `${p.year}`, off ? false : null),
+    stat('Stretch', rand(tb * factor), g ? 'What the activity is planned on' : 'No stretch set on the Goals tab'),
     stat('I commit to', rand(tc), tb ? pct(tc / tb) + ' of what the business needs' : ''),
     stat('Gap for the team to solve', rand(Math.max(0, tb - tc)), tb > tc ? 'Discuss: product, support, new clients' : 'No gap', tb <= tc),
-    stat('Activity for the year', `${Math.ceil(tn.meetings)} meetings`, `${Math.ceil(tn.proposals)} proposals · ${Math.ceil(tn.small)} small quotes`),
+    stat('Activity for the year (stretch)', `${Math.ceil(tn.meetings)} meetings`, `${Math.ceil(tn.prospects)} prospects · ${Math.ceil(tn.proposals)} proposals · ${Math.ceil(tn.small)} small quotes`),
   ].join('');
   const RF = [['avg_deal_zar', 'Average proposal (R)', 1], ['win_rate', 'Proposals I win (%)', 100], ['meetings_per_quote', 'Meetings per proposal', 1],
     ['small_avg_deal_zar', 'Average small quote (R)', 1], ['small_win_rate', 'Small quotes I win (%)', 100], ['large_share', 'Share from proposals (%)', 100],
@@ -997,14 +1009,18 @@ function drawPlan() {
     ${canEdit ? `<input data-r="${k}" data-mul="${mul}" value="${Math.round(r[k] * mul * 100) / 100}" class="block w-full border border-slate-300 rounded px-2 py-1 text-right" />` : `<div class="font-semibold num">${Math.round(r[k] * mul * 100) / 100}</div>`}</label>`).join('');
 
   const st = locked ? ['Agreed and locked', 'bg-green-50 border-green-500 text-green-800'] : (p.signed.rep || p.signed.manager) ? ['Waiting for the second sign-off', 'bg-orange-50 border-orange-400 text-orange-800'] : [p.exists ? 'Draft: not signed' : 'New plan: not saved yet', 'bg-slate-50 border-slate-300 text-slate-700'];
-  $('plan-status').innerHTML = `<div class="rounded-lg border-l-4 px-4 py-2 text-sm ${st[1]}">${st[0]}${p.updated ? ` · last changed ${new Date(p.updated.at).toLocaleString('en-ZA')} by ${esc(p.updated.by)}` : ''}</div>`;
+  const t = p.team, tOff = t && Math.abs(t.business - t.budget) > 50;
+  $('plan-status').innerHTML = `<div class="rounded-lg border-l-4 px-4 py-2 text-sm ${st[1]}">${st[0]}${p.updated ? ` · last changed ${new Date(p.updated.at).toLocaleString('en-ZA')} by ${esc(p.updated.by)}` : ''}</div>`
+    + (t ? `<div class="rounded-lg border-l-4 px-4 py-2 text-sm mt-2 ${tOff ? 'bg-red-50 border-red-400 text-red-800' : 'bg-green-50 border-green-500 text-green-800'}">
+      <b>Team ${p.year}:</b> budget ${rand(t.budget)} · stretch ${rand(t.stretch)} · business needs set ${rand(t.business)}${tOff ? ` (short ${rand(t.budget - t.business)})` : ''} · commitments ${rand(t.committed)}
+      <div class="text-xs mt-1">${t.people.map(x => `${esc(x.name)}: ${rand(x.business)}${Math.abs(x.business - x.budget_share) > 12 ? ` <b>(should be ${rand(x.budget_share)})</b>` : ''}`).join(' · ')}</div></div>` : '');
   $('plan-save').hidden = !canEdit;
   const sig = (who, s, can, as) => `<div class="flex-1 min-w-[14rem] rounded-lg border p-3">
     <div class="text-xs text-slate-500">${who}</div>
     ${s ? `<div class="font-semibold text-green-700">Signed by ${esc(s.by)}</div><div class="text-xs text-slate-500">${new Date(s.at).toLocaleString('en-ZA')}</div>`
       : can && p.exists ? `<button data-sign="${as}" class="mt-1 bg-plum hover:bg-plum-dark text-white text-sm font-semibold rounded-lg px-3 py-1.5 print:hidden">I agree to this plan</button>` : '<div class="text-slate-400">Not signed</div>'}</div>`;
   $('plan-sign').innerHTML = `<h3 class="font-semibold mb-2">Sign-off</h3>
-    <p class="text-sm text-slate-600 mb-3">When both sign, the plan is locked. "I commit to" becomes the monthly budget on the dashboard, and these ratios set the activity needed. Any change after a signature needs both to sign again.</p>
+    <p class="text-sm text-slate-600 mb-3">When both sign, the plan is locked. "Business needs" is the monthly target you are measured on (it must add up to your share of the budget). The activity is planned on the stretch, using these ratios. Any change after a signature needs both to sign again.</p>
     <div class="flex flex-wrap gap-3">${sig('Sales rep', p.signed.rep, p.can.sign_rep, 'rep')}${sig('Sales Manager', p.signed.manager, p.can.sign_manager, 'manager')}</div>
     ${locked && p.can.sign_manager ? '<button id="plan-reopen" class="mt-3 text-sm text-slate-500 hover:text-red-700 print:hidden">Reopen plan for changes</button>' : ''}`;
 

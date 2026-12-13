@@ -51,4 +51,12 @@ near(d.new_clients_at_actual, n2.team.net_new / 180000, 1e-6);
 const k = compute({ ...data, goalsPlans: [plan] }, { owners: ['g'], month: '2027-03', today: new Date('2027-03-10') });
 near(k.finding.need.prospects, mg.prospects, 1e-6);
 assert.strictEqual(k.needs_from_plan.label, 'Original');
+// Activity is planned on the stretch: quotes/meetings needed use target x (goal / budget)
+const { needsFor, stretchFactor } = require('../lib/kpi');
+const withTarget = { ...data, goalsPlans: [plan], targets: [{ crm_user_id: 'g', month: '2027-03-01', budget_zar: 494792 }] };
+near(stretchFactor(withTarget, 2027), 16000000 / 12500000, 1e-9);
+const k2 = compute(withTarget, { owners: ['g'], month: '2027-03', today: new Date('2027-03-10') });
+near(k2.measures.invoiced.target, 494792, 1e-6);
+near(k2.month_view.stretch, 494792 * 1.28, 1e-6);
+near(k2.measures.quotes.target, needsFor(494792 * 1.28, k2.ratios).quotes, 1e-6);
 console.log('goals tests passed');

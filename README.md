@@ -9,6 +9,13 @@ Live sales dashboard for the BSI Sales FY27 pipeline (Pipeline 3.0, Nonstop Sale
 - New CRM users appear automatically after the next refresh (every 10 minutes).
 - Invoiced figures come from the `invoices` table (loaded from the finance invoice file).
 
+## Budget, stretch and activity
+
+- **Budget** (the Goals floor, e.g. R 12.5m) x each person's share = their monthly **target**. This is what results are measured on (red/green). It is not negotiable; the Sales Manager can shape it across the months on the Plan tab, but it must add up to the share before the plan can be signed.
+- **Stretch** (the Goals goal, e.g. R 16m) = budget x (goal / budget). All activity is planned on it: calls, prospects, leads and prequalified from the Goals sheet; meetings, proposals and quotes from the monthly stretch with the ratios. Shown as a dashed line on the Forecast and Dashboard charts and next to the target on My figures and Team.
+- **I commit to** on the Plan is the person's own figure, shown next to the business need with the gap; it no longer replaces the target when the plan is signed.
+- **Pipeline 3x**: the Forecast checks that quotes out are 3x what is still missing to the target.
+
 ## Goals (prospecting goals)
 
 Colleen Francis, Nonstop Sales Boom pp50-54, one sheet per year (table `goals_plans`):

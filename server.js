@@ -648,13 +648,28 @@ app.get('/api/plan', auth, async (req, res, next) => {
     const current = Object.fromEntries(PLAN_RATIOS.map(k => [k, r[k].value]));
     const budget = m => data.targets.filter(t => t.crm_user_id === rep && String(t.month).startsWith(`${year}-${String(m).padStart(2, '0')}`)).reduce((a, t) => a + Number(t.budget_zar), 0);
     const repRow = data.reps.find(x => x.crm_user_id === rep);
+    // Goals for the year: the budget share is the target (not negotiable); the stretch drives the activity.
+    const g = (data.goalsPlans || []).filter(x => x.year === year).sort((a, b) => b.version - a.version)[0] || null;
+    const share = g ? Number((g.shares || {})[rep] || 0) : 0;
+    const factor = require('./lib/kpi').stretchFactor(data, year);
+    const pn = g ? goalsLib.monthlyNeeds(g, [rep]) : null;
+    const yearTargets = id => data.targets.filter(t => t.crm_user_id === id && String(t.month).startsWith(`${year}-`)).reduce((a, t) => a + Number(t.budget_zar), 0);
+    const ids = g ? Object.keys(g.shares || {}).filter(id => Number(g.shares[id]) > 0) : [];
+    const { data: allPlans } = await db.from('plans').select('id,crm_user_id').eq('year', year);
+    const { data: allMonths } = allPlans?.length ? await db.from('plan_months').select('plan_id,committed_zar').in('plan_id', allPlans.map(x => x.id)) : { data: [] };
+    const commitOf = id => { const pl = (allPlans || []).find(x => x.crm_user_id === id); const ms = pl ? (allMonths || []).filter(x => x.plan_id === pl.id) : []; return ms.length ? ms.reduce((a, x) => a + Number(x.committed_zar || 0), 0) : yearTargets(id); };
     res.json({
+      goals: g ? { label: g.label, budget_share: (Number(g.floor) || Number(g.goal)) * share, stretch_share: Number(g.goal) * share, share, factor,
+        prospects_month: pn ? pn.prospects : null, leads_month: pn ? pn.leads : null } : null,
+      team: g ? { budget: Number(g.floor) || Number(g.goal), stretch: Number(g.goal), business: ids.reduce((a, id) => a + yearTargets(id), 0), committed: ids.reduce((a, id) => a + commitOf(id), 0),
+        people: ids.map(id => ({ id, name: data.reps.find(x => x.crm_user_id === id)?.name || id, business: yearTargets(id), committed: commitOf(id), budget_share: (Number(g.floor) || Number(g.goal)) * Number(g.shares[id]) })) } : null,
       rep: { id: rep, name: repRow?.name || rep }, year, exists: !!plan,
       ratios: { ...current, ...(plan?.ratios || {}) },
       quarter_focus: plan?.quarter_focus || ['', '', '', ''],
       months: Array.from({ length: 12 }, (_, k) => {
         const row = months.find(x => x.month === k + 1);
-        return { month: k + 1, business_zar: Number(row?.business_zar ?? budget(k + 1)), committed_zar: Number(row?.committed_zar ?? budget(k + 1)), note: row?.note || '' };
+        // Business needs always comes from the targets (set from the Goals budget), so it can't go stale.
+        return { month: k + 1, business_zar: budget(k + 1), stretch_zar: budget(k + 1) * factor, committed_zar: Number(row?.committed_zar ?? budget(k + 1)), note: row?.note || '' };
       }),
       signed: { rep: plan?.rep_signed_at ? { at: plan.rep_signed_at, by: plan.rep_signed_by } : null, manager: plan?.manager_signed_at ? { at: plan.manager_signed_at, by: plan.manager_signed_by } : null },
       can: { edit: canEditRep(req, rep), business: req.user.isManager, sign_rep: req.user.rep?.crm_user_id === rep, sign_manager: req.user.isManager },
@@ -683,6 +698,13 @@ app.put('/api/plan', auth, async (req, res, next) => {
         committed_zar: Number(m.committed_zar) || 0, note: String(m.note || '').slice(0, 300) };
     });
     if (rows.length) { const { error: e2 } = await db.from('plan_months').upsert(rows, { onConflict: 'plan_id,month' }); if (e2) throw e2; }
+    // The Sales Manager can shape the business need across the months; that writes the targets.
+    if (req.user.isManager) {
+      const now = new Date().toISOString();
+      const t = months.filter(m => m.month >= 1 && m.month <= 12 && m.business_zar != null).map(m => ({ crm_user_id: rep, month: `${year}-${String(m.month).padStart(2, '0')}-01`, budget_zar: Number(m.business_zar) || 0, updated_by: req.user.email, updated_at: now }));
+      if (t.length) { const { error: e3 } = await db.from('targets').upsert(t, { onConflict: 'crm_user_id,month' }); if (e3) throw e3; }
+      bust();
+    }
     res.json({ ok: true });
   } catch (e) { next(e); }
 });
@@ -692,17 +714,25 @@ app.post('/api/plan/sign', auth, async (req, res, next) => {
     const { rep, year, as } = req.body || {};
     const { plan, months } = await loadPlan(rep, year);
     if (!plan) return res.status(400).json({ error: 'Save the plan first' });
+    {
+      const data = await loadAll();
+      const g = (data.goalsPlans || []).filter(x => x.year === Number(year)).sort((a, b) => b.version - a.version)[0];
+      const share = g ? Number((g.shares || {})[rep] || 0) : 0;
+      if (share > 0) {
+        const need = (Number(g.floor) || Number(g.goal)) * share;
+        const have = data.targets.filter(t => t.crm_user_id === rep && String(t.month).startsWith(`${year}-`)).reduce((a, t) => a + Number(t.budget_zar), 0);
+        if (Math.abs(need - have) > 12) return res.status(400).json({ error: `Business needs add up to R ${Math.round(have).toLocaleString('en-ZA')}, not the budget share of R ${Math.round(need).toLocaleString('en-ZA')}. Fix the months first.` });
+      }
+    }
     const patch = {};
     if (as === 'rep' && req.user.rep?.crm_user_id === rep) Object.assign(patch, { rep_signed_at: new Date().toISOString(), rep_signed_by: req.user.email });
     else if (as === 'manager' && req.user.isManager) Object.assign(patch, { manager_signed_at: new Date().toISOString(), manager_signed_by: req.user.email });
     else return res.status(403).json({ error: 'You cannot sign this as ' + as });
     const { data: signed, error } = await db.from('plans').update(patch).eq('id', plan.id).select().single();
     if (error) throw error;
-    // Both signed: the agreed commitment becomes the rep's budget and the plan's ratios become their ratios.
+    // Both signed: the plan's ratios become the rep's ratios. The target stays the budget (business needs);
+    // the commitment is recorded next to it.
     if (signed.rep_signed_at && signed.manager_signed_at) {
-      const t = months.map(m => ({ crm_user_id: rep, month: `${year}-${String(m.month).padStart(2, '0')}-01`, budget_zar: Number(m.committed_zar) || 0,
-        note: m.note || null, updated_by: req.user.email, updated_at: new Date().toISOString() }));
-      if (t.length) await db.from('targets').upsert(t, { onConflict: 'crm_user_id,month' });
       for (const [ratio, value] of Object.entries(signed.ratios || {})) {
         await db.from('ratio_overrides').delete().eq('crm_user_id', rep).eq('ratio', ratio);
         await db.from('ratio_overrides').insert({ crm_user_id: rep, ratio, value, note: `Agreed ${year} plan`, set_by: req.user.email });
