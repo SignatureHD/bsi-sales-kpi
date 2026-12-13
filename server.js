@@ -10,6 +10,7 @@ const { compute, drill, drillPeople, workList, schedule, PCT_COMPLETE, STATUS } 
 const { syncFunnel, funnelStatus, tagCounts } = require('./lib/funnel');
 const { forecast, changes, takeSnapshot, snapshotDue, saDate } = require('./lib/forecast');
 const { dashboard } = require('./lib/dashboard');
+const goalsLib = require('./lib/goals');
 
 const {
   PORT = 3000,
@@ -45,15 +46,17 @@ async function loadAll() {
     }
     return out;
   };
-  const [opps, history, invoices, targets, overrides, reps, access, lastSync, events, prospects, touches, jobs] = await Promise.all([
+  const [opps, history, invoices, targets, overrides, reps, access, lastSync, events, prospects, touches, jobs, goalsPlans] = await Promise.all([
     all('opportunities'), all('opportunity_stage_history'), all('invoices'), all('targets'),
     all('ratio_overrides'), all('reps'), all('access_list'),
     db.from('sync_runs').select('*').order('id', { ascending: false }).limit(1).then(r => r.data?.[0] || null),
     all('calendar_events'), all('prospects'), all('touches'), all('crm_jobs', 'opportunity_id,status'),
+    all('goals_plans'),
   ]);
   const calendarsFound = (funnelStatus().calendars_found || []).length > 0;
   cache = { at: Date.now(), data: { opps, history, invoices, targets, overrides, reps, access, lastSync, events, prospects, touches,
-    jobs: jobs.filter(j => j.status === 'done' && j.opportunity_id), calendarsFound } };
+    jobs: jobs.filter(j => j.status === 'done' && j.opportunity_id), calendarsFound,
+    goalsPlans: goalsPlans.map(g => ({ ...g, goal: Number(g.goal), floor: g.floor == null ? null : Number(g.floor), secured_start: Number(g.secured_start), new_share: Number(g.new_share), avg_first_sale: Number(g.avg_first_sale), contact_to_lead: Number(g.contact_to_lead), lead_to_prequal: Number(g.lead_to_prequal), prequal_to_sale: Number(g.prequal_to_sale) })) } };
   return cache.data;
 }
 const bust = () => { cache.at = 0; };
@@ -229,6 +232,111 @@ app.get('/api/dashboard', auth, async (req, res, next) => {
     result.me = req.user.rep?.crm_user_id || null;
     result.deals = result.deals.map(d => ({ ...d, url: dealUrl(d.id) }));
     res.json(result);
+  } catch (e) { next(e); }
+});
+
+// Prospecting goals (Nonstop Sales Boom pp50-54). Everyone sees them; the Sales Manager edits.
+// Each quarterly review saves a new version; the original stays as it was.
+const GOAL_FIELDS = ['goal', 'floor', 'secured_start', 'new_share', 'avg_first_sale', 'contact_to_lead', 'lead_to_prequal', 'prequal_to_sale'];
+const latestPlan = (data, year) => (data.goalsPlans || []).filter(g => g.year === year).sort((a, b) => b.version - a.version)[0] || null;
+
+app.get('/api/goals', auth, async (req, res, next) => {
+  try {
+    const data = await loadAll();
+    const year = Number(req.query.year) || new Date().getUTCFullYear() + 1;
+    const versions = (data.goalsPlans || []).filter(g => g.year === year).sort((a, b) => a.version - b.version);
+    const latest = versions[versions.length - 1] || null;
+    const chosen = versions.find(v => v.version === Number(req.query.version)) || latest;
+    const people = data.reps.filter(r => r.active).map(r => ({ id: r.crm_user_id, name: r.name }));
+    const plan = chosen || { year, version: 0, label: 'New plan', goal: 0, floor: null, secured_start: 0, ...goalsLib.DEFAULTS, shares: {} };
+    const n = goalsLib.numbers(plan, chosen ? data : null);
+    const a = goalsLib.actuals(plan, data);
+    res.json({
+      year, plan, exists: !!chosen, is_latest: !!chosen && chosen === latest,
+      versions: versions.map(v => ({ version: v.version, label: v.label, created_at: v.created_at, locked_at: v.locked_at })),
+      numbers: n, actuals: a, drift: chosen ? goalsLib.drift(plan, n, a) : null, people,
+      can: { edit: req.user.isManager },
+    });
+  } catch (e) { next(e); }
+});
+
+app.put('/api/goals', auth, managerOnly, async (req, res, next) => {
+  try {
+    const b = req.body || {};
+    const year = Number(b.year);
+    if (!(year >= 2020 && year <= 2100)) return res.status(400).json({ error: 'Year is required' });
+    const row = {};
+    for (const k of GOAL_FIELDS) {
+      if (b[k] === '' || b[k] == null) { if (k === 'floor') row[k] = null; continue; }
+      const v = Number(b[k]);
+      if (!(v >= 0)) return res.status(400).json({ error: `${k} must be a number` });
+      if (['new_share', 'contact_to_lead', 'lead_to_prequal', 'prequal_to_sale'].includes(k) && !(v > 0 && v <= 1)) return res.status(400).json({ error: `${k} must be between 1% and 100%` });
+      if (k === 'avg_first_sale' && !(v > 0)) return res.status(400).json({ error: 'Average first sale must be more than zero' });
+      row[k] = v;
+    }
+    if (b.shares) {
+      const shares = {};
+      for (const [id, v] of Object.entries(b.shares)) { const x = Number(v); if (x > 0) shares[id] = x; }
+      const total = Object.values(shares).reduce((s, x) => s + x, 0);
+      if (total > 1.0001) return res.status(400).json({ error: 'Shares add up to more than 100%' });
+      row.shares = shares;
+    }
+    const data = await loadAll();
+    const latest = latestPlan(data, year);
+    const now = new Date().toISOString();
+    if (latest && latest.locked_at) return res.status(409).json({ error: 'This plan is locked. Start a quarterly review to change it.' });
+    if (latest) {
+      const { error } = await db.from('goals_plans').update({ ...row, updated_at: now, updated_by: req.user.email }).eq('id', latest.id);
+      if (error) throw error;
+    } else {
+      const { error } = await db.from('goals_plans').insert({ year, version: 1, label: 'Original', ...goalsLib.DEFAULTS, goal: 0, secured_start: 0, shares: {}, ...row, created_by: req.user.email, updated_by: req.user.email });
+      if (error) throw error;
+    }
+    bust(); res.json({ ok: true });
+  } catch (e) { next(e); }
+});
+
+app.post('/api/goals/lock', auth, managerOnly, async (req, res, next) => {
+  try {
+    const data = await loadAll();
+    const latest = latestPlan(data, Number(req.body?.year));
+    if (!latest) return res.status(404).json({ error: 'Save the plan first' });
+    const { error } = await db.from('goals_plans').update({ locked_at: new Date().toISOString(), locked_by: req.user.email }).eq('id', latest.id);
+    if (error) throw error;
+    bust(); res.json({ ok: true });
+  } catch (e) { next(e); }
+});
+
+app.post('/api/goals/review', auth, managerOnly, async (req, res, next) => {
+  try {
+    const data = await loadAll();
+    const year = Number(req.body?.year);
+    const latest = latestPlan(data, year);
+    if (!latest || !latest.locked_at) return res.status(400).json({ error: 'Lock the current plan before starting a review' });
+    const label = String(req.body?.label || '').trim().slice(0, 60) || `Review ${latest.version}`;
+    const copy = Object.fromEntries([...GOAL_FIELDS, 'shares'].map(k => [k, latest[k]]));
+    // The review starts from today's secured figure, so won deals aren't counted twice.
+    copy.secured_start = goalsLib.numbers(latest, data).team.secured;
+    const { error } = await db.from('goals_plans').insert({ year, version: latest.version + 1, label, ...copy, created_by: req.user.email, updated_by: req.user.email });
+    if (error) throw error;
+    bust(); res.json({ ok: true });
+  } catch (e) { next(e); }
+});
+
+// Sets each person's monthly targets for the year from the plan (goal x share, spread evenly).
+app.post('/api/goals/targets', auth, managerOnly, async (req, res, next) => {
+  try {
+    const data = await loadAll();
+    const year = Number(req.body?.year);
+    const latest = latestPlan(data, year);
+    if (!latest) return res.status(404).json({ error: 'Save the plan first' });
+    const now = new Date().toISOString();
+    const rows = Object.entries(latest.shares || {}).flatMap(([id, share]) => Array.from({ length: 12 }, (_, i) => ({
+      crm_user_id: id, month: `${year}-${String(i + 1).padStart(2, '0')}-01`, budget_zar: Math.round(latest.goal * Number(share) / 12 * 100) / 100, updated_by: req.user.email, updated_at: now })));
+    if (!rows.length) return res.status(400).json({ error: 'Give each person a share first' });
+    const { error } = await db.from('targets').upsert(rows, { onConflict: 'crm_user_id,month' });
+    if (error) throw error;
+    bust(); res.json({ ok: true, people: Object.keys(latest.shares).length });
   } catch (e) { next(e); }
 });
 

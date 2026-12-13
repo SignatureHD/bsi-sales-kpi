@@ -1,5 +1,5 @@
 const assert = require('assert');
-const { compute, drill, chooseRatios, DEFAULT_RATIOS } = require('../lib/kpi');
+const { compute, drill, chooseRatios, needsFor, DEFAULT_RATIOS } = require('../lib/kpi');
 
 const A = 'rep-a', B = 'rep-b';
 const h = (opportunity_id, owner, stage_order, entered_at) => ({ opportunity_id, owner_crm_user_id: owner, stage_order, entered_at });
@@ -51,17 +51,20 @@ assert.strictEqual(t.activity.new_opportunities, 2);
 assert.strictEqual(t.activity.won_count, 1);
 assert.strictEqual(t.warnings.stale, 1, 'o2 has no next action');
 assert.strictEqual(t.warnings.discovery_over_30_days, 1, 'o5 stuck in discovery');
-assert.strictEqual(t.ratios.win_rate.value, 0.5, 'team: 1 won of 2 decided');
-assert.strictEqual(t.ratios.avg_deal_zar.value, 200000);
+// Only 2 decided quotes: too few to measure, so the starting figures are used
+assert.strictEqual(t.ratios.win_rate.value, DEFAULT_RATIOS.win_rate, 'team: 2 decided is under 10, starting figure');
+assert.strictEqual(t.ratios.win_rate.source, 'default');
+assert.strictEqual(t.ratios.team_decided_quotes_12m, 2);
 assert.strictEqual(t.funnel.find(f => f.step === 7).value_zar, 150000);
 assert.strictEqual(t.funnel.find(f => f.step === 3).value_zar, 0, 'no value before a quote');
 
-// Rep A: only 1 decided quote, so team ratios are used
+// Rep A: only 1 decided quote and the team has under 10, so starting figures are used
 const a = compute(data, { owners: [A], month: '2027-01', today });
-assert.strictEqual(a.ratios.win_rate.source, 'team');
+assert.strictEqual(a.ratios.win_rate.source, 'default');
 assert.strictEqual(a.measures.meetings.value, 1);
-assert.ok(Math.abs(a.activity.deals_needed - 211000 / 200000) < 1e-9);
-assert.ok(Math.abs(a.measures.quotes.target - (211000 / 200000) / 0.5) < 1e-9);
+const nA = needsFor(211000, a.ratios);
+assert.ok(Math.abs(a.activity.deals_needed - nA.deals) < 1e-9);
+assert.ok(Math.abs(a.measures.quotes.target - nA.quotes) < 1e-9);
 
 // Overrides win
 const r = chooseRatios({ ...data }, [A], new Date('2027-02-01'), [{ crm_user_id: A, ratio: 'win_rate', value: 0.3 }]);
@@ -95,7 +98,7 @@ const cov = compute({ ...data, opps: [{ id: 'x', owner_crm_user_id: A, status: '
 assert.ok(Math.abs(cov.measures.coverage.forecast_quarter_zar - (300000 + 2 * 700000 / 12)) < 0.01);
 
 // Proposals vs small quotes: R412 500 budget, 80% from proposals at R364k / 50%, small at R8 300 / 26%
-const { needsFor } = require('../lib/kpi');
+// needsFor imported at the top
 const rv = k => ({ value: k });
 const nd = needsFor(412500, { large_share: rv(0.8), avg_deal_zar: rv(364000), win_rate: rv(0.5), small_avg_deal_zar: rv(8300), small_win_rate: rv(0.26), meetings_per_quote: rv(2) });
 assert.ok(Math.abs(nd.proposals - (412500 * 0.8 / 364000 / 0.5)) < 1e-9);       // about 1.8 proposals

@@ -12,7 +12,7 @@ const cfg = await fetch('/api/config').then(r => r.json());
 const sb = createClient(cfg.supabaseUrl, cfg.supabaseKey);
 let session = (await sb.auth.getSession()).data.session;
 let me = null;
-const state = { db: { who: 'team', period: 'month' }, fc: { who: 'team', period: 'next3', year: new Date().getUTCFullYear() }, view: 'me', rep: '', month: new Date().toISOString().slice(0, 7), section: 'targets', actMode: 'week' };
+const state = { goalsYear: new Date().getUTCFullYear() + (new Date().getUTCMonth() >= 9 ? 1 : 0), goalsVersion: null, db: { who: 'team', period: 'month' }, fc: { who: 'team', period: 'next3', year: new Date().getUTCFullYear() }, view: 'me', rep: '', month: new Date().toISOString().slice(0, 7), section: 'targets', actMode: 'week' };
 
 async function api(path, opts = {}) {
   const res = await fetch(path, {
@@ -54,7 +54,7 @@ function renderTabs() {
   const tabs = [];
   if (me.crmUserId) tabs.push(['me', 'My figures']);
   if (me.canSeeTeam) tabs.push(['team', 'Team']);
-  tabs.push(['dashboard', 'Dashboard'], ['forecast', 'Forecast']);
+  tabs.push(['dashboard', 'Dashboard'], ['forecast', 'Forecast'], ['goals', 'Goals']);
   if (me.crmUserId || me.canSeeTeam) tabs.push(['worklist', 'Work list']);
   if (me.crmUserId || me.canSeeTeam) tabs.push(['plan', 'Plan'], ['review', 'Review']);
   $('tabs').innerHTML = tabs.map(([k, label]) =>
@@ -70,7 +70,8 @@ function scope() { return state.view === 'team' ? (state.rep || 'team') : 'me'; 
 async function refresh() {
   showError('');
   renderTabs();
-  $('view-kpis').hidden = ['settings', 'plan', 'review', 'worklist', 'forecast', 'dashboard'].includes(state.view);
+  $('view-kpis').hidden = ['settings', 'plan', 'review', 'worklist', 'forecast', 'dashboard', 'goals'].includes(state.view);
+  $('view-goals').hidden = state.view !== 'goals';
   $('view-forecast').hidden = state.view !== 'forecast';
   $('view-dashboard').hidden = state.view !== 'dashboard';
   $('view-worklist').hidden = state.view !== 'worklist';
@@ -84,6 +85,7 @@ async function refresh() {
     if (state.view === 'worklist') return await renderWorkList();
     if (state.view === 'forecast') return await renderForecast();
     if (state.view === 'dashboard') return await renderDashboard();
+    if (state.view === 'goals') return await renderGoals();
     const [k, t, x] = await Promise.all([
       api(`/api/kpis?scope=${encodeURIComponent(scope())}&month=${state.month}`),
       api(`/api/trend?scope=${encodeURIComponent(scope())}&month=${state.month}`),
@@ -117,6 +119,15 @@ function tile(label, value, sub = '', attrs = '') {
   return `<div ${attrs} class="rounded-lg bg-slate-50 p-3 ${attrs ? 'cursor-pointer hover:bg-plum-light/60' : ''}"><div class="text-xs text-slate-500">${label}</div><div class="text-lg font-bold num">${value}</div>${sub ? `<div class="text-xs text-slate-500">${sub}</div>` : ''}</div>`;
 }
 
+
+// Which figures the "needed" numbers come from (shown on every activity card; can't be switched off).
+function basisLine(b) {
+  if (!b) return '';
+  const find = b.plan ? `Finding new clients: from the ${b.plan.year} prospecting goals (${esc(b.plan.label)}).` : 'Finding new clients: Nonstop Sales Boom p54 ratios on the monthly target.';
+  const rest = b.source === 'default' ? `Meetings and quotes: BSI starting figures (only ${b.decided} closed quote${b.decided === 1 ? '' : 's'} in the CRM so far; measured figures take over at 10).` : `Meetings and quotes: measured from ${b.decided} closed quotes.`;
+  return `<p class="text-xs text-slate-500 mt-2">Based on: ${find} ${rest}</p>`;
+}
+const basisOf = k => ({ plan: k.needs_from_plan, source: k.ratios.win_rate.source, decided: k.ratios.team_decided_quotes_12m ?? k.ratios.decided_quotes_12m });
 // ---------- KPI view
 function card({ title, big, sub, target, good, metric, help }) {
   const tone = good == null ? 'text-slate-900' : good ? 'text-green-700' : 'text-orange-600';
@@ -240,7 +251,8 @@ function renderActivityBlock(k) {
     <div data-metric="cold" data-title="Gone cold: no call, email or note in 14 days" role="button" tabindex="0" class="flex items-center justify-between py-2 border-b cursor-pointer hover:bg-slate-50 -mx-2 px-2 rounded">
       <span>Gone cold (no touch in 14 days)</span><span class="font-bold num ${f.gone_cold ? 'text-orange-600' : 'text-green-700'}">${num(f.gone_cold)}</span></div>
     <div data-metric="stale" data-title="Deals with no next step" role="button" tabindex="0" class="flex items-center justify-between py-2 cursor-pointer hover:bg-slate-50 -mx-2 px-2 rounded">
-      <span>Deals with no next step</span><span class="font-bold num ${stale ? 'text-red-700' : 'text-green-700'}">${num(stale)}${stale ? ' <span class="font-normal">fix today</span>' : ''}</span></div>`;
+      <span>Deals with no next step</span><span class="font-bold num ${stale ? 'text-red-700' : 'text-green-700'}">${num(stale)}${stale ? ' <span class="font-normal">fix today</span>' : ''}</span></div>
+    ${basisLine(basisOf(k))}`;
   $('activity-block').querySelectorAll('[data-act]').forEach(b => b.onclick = () => { state.actMode = b.dataset.act; renderActivityBlock(k); bindMetrics(); renderWorkListSummary(); });
 }
 
@@ -784,7 +796,7 @@ async function renderDashboard() {
     scales: { y: { ticks: { callback: kR }, grid: { color: '#EEF1F7' } }, x: { grid: { display: false } } } } });
 
   // Activity against what's needed
-  $('db-activity').innerHTML = (d.activity_from && d.activity_from > d.from.slice(0, 7) ? `<p class="text-xs text-slate-500">Counted from ${monthName(d.activity_from, { month: 'long', year: 'numeric' })}, when activity tracking started.</p>` : '') + d.activity.map(a => {
+  $('db-activity').innerHTML = basisLine(d.basis) + (d.activity_from && d.activity_from > d.from.slice(0, 7) ? `<p class="text-xs text-slate-500">Counted from ${monthName(d.activity_from, { month: 'long', year: 'numeric' })}, when activity tracking started.</p>` : '') + d.activity.map(a => {
     const p = a.target ? a.value / a.target : null;
     const col = p == null ? 'bg-slate-300' : p >= 1 ? 'bg-green-600' : p >= 0.6 ? 'bg-plum' : 'bg-orange-500';
     return `<div><div class="flex justify-between text-sm"><span>${esc(a.label)}</span><span class="num"><b>${num(a.value)}</b> <span class="text-slate-500">of ${a.target ? num(a.target) : '–'} needed</span></span></div>
@@ -802,6 +814,125 @@ function showDeals(title, ids) {
   $('drill-rows').innerHTML = rows.map(x => `<tr class="border-b last:border-0"><td class="py-2 pr-3 font-medium">${esc(x.name)}</td><td class="pr-3">${esc(x.company)}</td><td class="pr-3">${esc(x.rep)}</td><td class="pr-3">${esc(x.stage_name || '')}</td><td class="pr-3">${S[x.status] || esc(x.status)}</td><td class="pr-3">${esc(x.source)}</td><td class="pr-3 text-right">${rand(x.value)}</td><td><a href="${esc(x.url)}" target="_blank" rel="noopener" class="text-plum text-xs whitespace-nowrap">Open in CRM ›</a></td></tr>`).join('');
   $('drill-empty').hidden = rows.length > 0;
   $('drill').hidden = false;
+}
+
+// ---------- Prospecting goals (Nonstop Sales Boom pp50-54)
+let goalsData = null, goalsDraft = null;
+const pctIn = v => v == null ? '' : Math.round(v * 1000) / 10;
+function goalsCalc(p, wonSince) {
+  const secured = Number(p.secured_start || 0) + (wonSince || 0);
+  const still = Math.max(0, Number(p.goal || 0) - secured), netNew = still * p.new_share;
+  const f = nc => { const pq = nc / p.prequal_to_sale, l = pq / p.lead_to_prequal; return { new_clients: nc, prequalified: pq, leads: l, contacts: l / p.contact_to_lead, attempts_per_day: nc }; };
+  const team = { secured, still, net_new: netNew, existing: still - netNew, ...f(netNew / p.avg_first_sale) };
+  const floor = p.floor ? (() => { const s = Math.max(0, Number(p.floor) - secured); return { still: s, ...f(s * p.new_share / p.avg_first_sale) }; })() : null;
+  const people = Object.entries(p.shares || {}).map(([id, s]) => ({ id, share: Number(s) || 0, goal: Number(p.goal || 0) * (Number(s) || 0), net_new: netNew * (Number(s) || 0), ...f(netNew * (Number(s) || 0) / p.avg_first_sale) }));
+  return { team, floor, people };
+}
+
+async function renderGoals() {
+  const y = state.goalsYear;
+  $('goals-year').textContent = y;
+  $('goals-year-prev').onclick = () => { state.goalsYear--; state.goalsVersion = null; renderGoals(); };
+  $('goals-year-next').onclick = () => { state.goalsYear++; state.goalsVersion = null; renderGoals(); };
+  try { goalsData = await api(`/api/goals?year=${y}${state.goalsVersion ? `&version=${state.goalsVersion}` : ''}`); } catch (e) { showError(e.message); return; }
+  const d = goalsData;
+  goalsDraft = JSON.parse(JSON.stringify(d.plan));
+  if (!d.exists && !Object.keys(goalsDraft.shares || {}).length) goalsDraft.shares = Object.fromEntries(d.people.map(p => [p.id, 0]));
+  for (const p of d.people) if (!(p.id in goalsDraft.shares)) goalsDraft.shares[p.id] = 0;
+  $('goals-version').innerHTML = d.versions.length ? d.versions.map(v => `<option value="${v.version}">${esc(v.label)}${v.locked_at ? ' (locked)' : ' (draft)'}</option>`).join('') : '<option>New plan</option>';
+  $('goals-version').value = String(d.plan.version || '');
+  $('goals-version').onchange = () => { state.goalsVersion = Number($('goals-version').value); renderGoals(); };
+  drawGoals();
+}
+
+function goalsEditable() { const d = goalsData; return d.can.edit && (!d.exists || (d.is_latest && !d.plan.locked_at)); }
+
+function drawGoals() {
+  const d = goalsData, p = goalsDraft, ed = goalsEditable();
+  const n = goalsCalc(p, d.exists ? d.numbers.team.won_since : 0), a = d.actuals;
+  const inp = (key, val, kind = 'r') => ed
+    ? `<input data-g="${key}" data-kind="${kind}" type="number" step="${kind === '%' ? '0.1' : '1000'}" value="${kind === '%' ? pctIn(val) : (val ?? '')}" class="w-36 border border-slate-300 rounded-lg px-2 py-1 text-right num">${kind === '%' ? ' %' : ''}`
+    : `<b class="num">${kind === '%' ? pct(val) : val == null ? '–' : rand(val)}</b>`;
+  const line = (label, value, strong) => `<div class="flex justify-between items-center gap-3 ${strong ? 'pt-2 border-t font-semibold' : ''}"><span>${label}</span><span class="num">${value}</span></div>`;
+
+  // Status and buttons
+  const st = !d.exists ? '<span class="text-xs rounded-full px-2 py-0.5 bg-slate-100 text-slate-600">Not saved yet</span>'
+    : d.plan.locked_at ? `<span class="text-xs rounded-full px-2 py-0.5 bg-green-100 text-green-800">Locked ${new Date(d.plan.locked_at).toLocaleDateString('en-ZA')}</span>`
+    : '<span class="text-xs rounded-full px-2 py-0.5 bg-amber-100 text-amber-800">Draft: not locked</span>';
+  const btn = (id, label, primary) => `<button id="${id}" class="text-sm rounded-lg px-3 py-1.5 ${primary ? 'bg-plum text-white hover:opacity-90' : 'border border-slate-300 hover:bg-slate-50'}">${label}</button>`;
+  const shareTotal = Object.values(p.shares || {}).reduce((s, x) => s + (Number(x) || 0), 0);
+  $('goals-status').innerHTML = st + (d.can.edit ? (
+    ed ? btn('goals-save', 'Save', true) + (d.exists ? btn('goals-lock', 'Lock the plan') : '')
+       : d.is_latest && d.plan.locked_at ? btn('goals-review', 'Start quarterly review') + btn('goals-targets', `Set ${d.year} targets from this plan`) : '') : '')
+    + (ed && Math.abs(shareTotal - 1) > 0.001 ? `<span class="text-xs text-orange-700">Shares add up to ${pct(shareTotal)}, not 100%.</span>` : '');
+  if ($('goals-save')) $('goals-save').onclick = saveGoals;
+  if ($('goals-lock')) $('goals-lock').onclick = async () => { if (!confirm('Lock this plan? Changes after this need a quarterly review.')) return; try { await api('/api/goals/lock', { method: 'POST', body: JSON.stringify({ year: d.year }) }); renderGoals(); } catch (e) { showError(e.message); } };
+  if ($('goals-review')) $('goals-review').onclick = async () => { const label = prompt('Name this review', `Q${Math.min(4, Math.floor(new Date().getUTCMonth() / 3) + 1)} review`); if (!label) return; try { await api('/api/goals/review', { method: 'POST', body: JSON.stringify({ year: d.year, label }) }); state.goalsVersion = null; renderGoals(); } catch (e) { showError(e.message); } };
+  if ($('goals-targets')) $('goals-targets').onclick = async () => { if (!confirm(`Replace every person's ${d.year} monthly targets with goal x share ÷ 12?`)) return; try { const r = await api('/api/goals/targets', { method: 'POST', body: JSON.stringify({ year: d.year }) }); alert(`Targets set for ${r.people} people.`); } catch (e) { showError(e.message); } };
+
+  // The flag that can't be hidden
+  const dr = d.drift;
+  $('goals-flag').innerHTML = dr ? `<div class="rounded-xl border-2 ${dr.below ? 'border-red-300 bg-red-50' : 'border-green-300 bg-green-50'} p-4">
+      <div class="font-bold">${dr.below ? 'First sales are smaller than planned' : 'First sales are bigger than planned'}</div>
+      <div class="text-sm mt-1">Actual average first sale <b class="num">${rand(dr.actual)}</b> against <b class="num">${rand(dr.planned)}</b> planned (${a.new_clients} new clients so far).
+      At this rate you need <b class="num">${Math.ceil(dr.new_clients_at_actual)}</b> new clients, not ${Math.ceil(dr.new_clients_planned)}. Adopt the actual figure at the next quarterly review.</div></div>` : '';
+
+  // Step 1
+  $('goals-step1').innerHTML = line('Revenue goal', inp('goal', p.goal)) + line('Floor (minimum)', inp('floor', p.floor))
+    + line('Already secured when the plan was set', inp('secured_start', p.secured_start))
+    + (d.exists ? line('Won since then', rand(d.numbers.team.won_since)) : '')
+    + line('Still to find', rand(n.team.still), true)
+    + line('Share from new clients', inp('new_share', p.new_share, '%'))
+    + `<div class="rounded-lg bg-plum-light/60 p-3 mt-2"><div class="text-xs text-slate-600">Net new revenue goal</div><div class="text-2xl font-bold num text-plum">${rand(n.team.net_new)}</div><div class="text-xs text-slate-500">From existing clients: ${rand(n.team.existing)}</div></div>`;
+  // Step 2
+  $('goals-step2').innerHTML = line('Average first sale per new client', inp('avg_first_sale', p.avg_first_sale))
+    + line('Actual so far this year', a.avg_first_sale ? `${rand(a.avg_first_sale)} <span class="text-xs text-slate-500">(${a.new_clients} new)</span>` : '<span class="text-slate-400">No new clients won yet</span>')
+    + `<div class="rounded-lg bg-plum-light/60 p-3 mt-2"><div class="text-xs text-slate-600">New clients needed</div><div class="text-2xl font-bold num text-plum">${Math.ceil(n.team.new_clients)}</div><div class="text-xs text-slate-500">Net new revenue ÷ average first sale${n.floor ? ` · at the floor: ${Math.ceil(n.floor.new_clients)}` : ''}</div></div>`;
+  // Step 3
+  $('goals-step3').innerHTML = line('Prequalified who buy', inp('prequal_to_sale', p.prequal_to_sale, '%')) + line('Leads who prequalify', inp('lead_to_prequal', p.lead_to_prequal, '%')) + line('Contacts who become leads', inp('contact_to_lead', p.contact_to_lead, '%'))
+    + `<div class="grid grid-cols-3 gap-2 mt-2">${[['Prequalified', n.team.prequalified], ['Leads', n.team.leads], ['Contacts', n.team.contacts]].map(([l, v]) => `<div class="rounded-lg bg-plum-light/60 p-2 text-center"><div class="text-xs text-slate-600">${l}</div><div class="text-xl font-bold num text-plum">${Math.ceil(v)}</div><div class="text-xs text-slate-500">a year</div></div>`).join('')}</div>
+      <div class="text-xs text-slate-500">That is about <b>${Math.ceil(n.team.contacts / 12)}</b> contacts a month or <b>${Math.ceil(n.team.contacts / 52)}</b> a week, and ${Math.ceil(n.team.attempts_per_day)} calls or messages a day (one a day per new client needed).</div>`;
+
+  // People
+  const name = id => d.people.find(x => x.id === id)?.name || id;
+  const th = (l, r = true) => `<th class="py-2 pr-3 font-medium ${r ? 'text-right' : ''}">${l}</th>`;
+  const rows = n.people.filter(x => ed || x.share > 0);
+  $('goals-people').innerHTML = `<thead class="text-left text-slate-500 border-b"><tr>${th('Person', false)}${th('Share')}${th('Revenue goal')}${th('Net new revenue')}${th('New clients')}${th('Prequalified')}${th('Leads')}${th('Contacts a year')}${th('A month')}${th('A week')}${th('Calls a day')}</tr></thead><tbody>` +
+    rows.map(x => `<tr class="border-b"><td class="py-2 pr-3 font-medium">${esc(name(x.id))}</td>
+      <td class="pr-3 text-right">${ed ? `<input data-share="${esc(x.id)}" type="number" step="0.5" value="${pctIn(x.share)}" class="w-20 border border-slate-300 rounded-lg px-2 py-1 text-right num"> %` : pct(x.share)}</td>
+      <td class="pr-3 text-right">${rand(x.goal)}</td><td class="pr-3 text-right">${rand(x.net_new)}</td><td class="pr-3 text-right font-semibold">${num(x.new_clients, 1)}</td>
+      <td class="pr-3 text-right">${Math.ceil(x.prequalified)}</td><td class="pr-3 text-right">${Math.ceil(x.leads)}</td><td class="pr-3 text-right font-semibold">${Math.ceil(x.contacts)}</td>
+      <td class="pr-3 text-right">${Math.ceil(x.contacts / 12)}</td><td class="pr-3 text-right">${Math.ceil(x.contacts / 52)}</td><td class="pr-3 text-right">${num(x.attempts_per_day, 1)}</td></tr>`).join('')
+    + `<tr class="font-semibold border-t-2"><td class="py-2 pr-3">Team</td><td class="pr-3 text-right">${pct(shareTotal)}</td><td class="pr-3 text-right">${rand(Number(p.goal || 0))}</td><td class="pr-3 text-right">${rand(n.team.net_new)}</td><td class="pr-3 text-right">${num(n.team.new_clients, 1)}</td><td class="pr-3 text-right">${Math.ceil(n.team.prequalified)}</td><td class="pr-3 text-right">${Math.ceil(n.team.leads)}</td><td class="pr-3 text-right">${Math.ceil(n.team.contacts)}</td><td class="pr-3 text-right">${Math.ceil(n.team.contacts / 12)}</td><td class="pr-3 text-right">${Math.ceil(n.team.contacts / 52)}</td><td class="pr-3 text-right">${num(n.team.attempts_per_day, 1)}</td></tr></tbody>`;
+
+  // Plan against actual so far (pro rata for the months started)
+  const k = a.elapsed_months / 12;
+  $('goals-actual-sub').textContent = a.elapsed_months ? `${a.elapsed_months} month${a.elapsed_months > 1 ? 's' : ''} of ${d.year} so far. "Needed" is the plan for the months so far.` : `${d.year} hasn't started yet. Tracking starts in January.`;
+  const block = (title, act, plan) => `<div><div class="font-semibold mb-1">${esc(title)}</div>
+    ${pbar('New clients won', act.new_clients || 0, plan.new_clients * k)}${pbar('Prequalified', act.prequalified || 0, plan.prequalified * k)}${pbar('Leads', act.leads || 0, plan.leads * k)}${pbar('Contacts (new prospects)', act.contacts || 0, plan.contacts * k)}</div>`;
+  $('goals-actual').innerHTML = a.elapsed_months ? block('Team', { ...a.team, new_clients: a.new_clients }, n.team)
+    + n.people.filter(x => x.share > 0).map(x => block(name(x.id), a.people.find(y => y.id === x.id) || {}, x)).join('') : '';
+  $('goals-wins').innerHTML = a.new_wins.length ? `<table class="w-full text-sm num"><tbody>${a.new_wins.map(w => `<tr class="border-b last:border-0"><td class="py-1.5 pr-3">${esc(w.company || w.name)}</td><td class="pr-3">${esc(w.rep)}</td><td class="pr-3 text-right">${rand(w.value)}</td></tr>`).join('')}</tbody></table>`
+    : '<p class="text-slate-500">None yet. A won deal counts as a new client when the contact has no Client tag and the company was never invoiced before.</p>';
+
+  // Live recalculation while typing
+  $('view-goals').querySelectorAll('[data-g]').forEach(el => el.oninput = () => {
+    const v = el.value === '' ? null : Number(el.value);
+    goalsDraft[el.dataset.g] = el.dataset.kind === '%' ? (v == null ? null : v / 100) : v;
+    const pos = el.selectionStart, key = el.dataset.g; drawGoals();
+    const again = $('view-goals').querySelector(`[data-g="${key}"]`); if (again) { again.focus(); try { again.setSelectionRange(pos, pos); } catch (_) { /* number inputs */ } }
+  });
+  $('view-goals').querySelectorAll('[data-share]').forEach(el => el.oninput = () => {
+    goalsDraft.shares[el.dataset.share] = el.value === '' ? 0 : Number(el.value) / 100;
+    const key = el.dataset.share; drawGoals(); const again = $('view-goals').querySelector(`[data-share="${key}"]`); if (again) again.focus();
+  });
+}
+
+async function saveGoals() {
+  const p = goalsDraft;
+  const body = { year: goalsData.year, shares: p.shares };
+  for (const k of ['goal', 'floor', 'secured_start', 'new_share', 'avg_first_sale', 'contact_to_lead', 'lead_to_prequal', 'prequal_to_sale']) body[k] = p[k];
+  try { await api('/api/goals', { method: 'PUT', body: JSON.stringify(body) }); state.goalsVersion = null; await renderGoals(); } catch (e) { showError(e.message); }
 }
 
 // ---------- yearly KPI plan

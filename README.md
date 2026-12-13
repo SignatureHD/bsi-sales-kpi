@@ -9,6 +9,20 @@ Live sales dashboard for the BSI Sales FY27 pipeline (Pipeline 3.0, Nonstop Sale
 - New CRM users appear automatically after the next refresh (every 10 minutes).
 - Invoiced figures come from the `invoices` table (loaded from the finance invoice file).
 
+## Goals (prospecting goals)
+
+Colleen Francis, Nonstop Sales Boom pp50-54, one sheet per year (table `goals_plans`):
+
+1. **Net new revenue goal** = (revenue goal - already secured) x share from new clients. "Already secured" is the figure typed in when the plan was set, plus every deal won after that which invoices in the year (added by itself).
+2. **New clients needed** = net new revenue goal / average first sale per new client.
+3. **Activity** = new clients / prequalified->sale / lead->prequalified / contact->lead (p54), per year, month and week, plus one call or message a day per new client needed.
+
+Each person carries a share. The Sales Manager edits; everyone can see it. **Lock** the plan in January; a **quarterly review** saves a new version next to the original (it starts from the secured figure on that day). **Set targets from this plan** writes goal x share / 12 into each person's monthly targets.
+
+The actual average first sale (new clients won this year: no Client tag, never invoiced before) and the actual activity are shown next to the plan and can't be switched off; if the first sale drifts more than 20-25% from the plan, a flag says how many new clients are really needed.
+
+When a plan covers the year, the "needed" numbers for finding new clients (calls, prospects, leads, prequalified) on My figures, Team and the Dashboard come from it. Meetings, quotes and deals still come from the monthly target, using the BSI starting figures until the CRM has 10 closed quotes; each activity card says which figures it is based on.
+
 ## Dashboard
 
 A CRM-style overview, plus the KPI and sales tracker. Everyone signed in sees the team and each person. Periods: this month, last 3 months, this year, last 12 months. Click any chart, bar or row to see the deals behind it.
