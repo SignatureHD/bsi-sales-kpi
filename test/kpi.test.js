@@ -122,11 +122,12 @@ const fd = { ...data, prospects: [
   { contact_id: 'c1', owner_crm_user_id: A, name: 'X', tags: ['prospect', 'lead'], prospect_at: '2027-01-05', lead_at: '2027-01-07', last_touch_at: '2027-01-20' },
   { contact_id: 'c2', owner_crm_user_id: A, name: 'Y', tags: ['prospect'], prospect_at: '2026-12-01', last_touch_at: '2026-12-02' },
   { contact_id: 'c3', owner_crm_user_id: B, name: 'Z', prospect_at: '2026-12-01', not_fit_at: '2026-12-05' },
-], touches: [{ id: 'n1', contact_id: 'c1', owner_crm_user_id: A, kind: 'call_note', at: '2027-01-20' }] };
+], touches: [{ id: 'n1', contact_id: 'c1', owner_crm_user_id: A, kind: 'call_note', at: '2027-01-20' },
+  { id: 'n2', contact_id: 'c1', owner_crm_user_id: A, kind: 'email_note', at: '2027-01-21', outcome: 'Sent proposal' }] };
 const fc = compute(fd, { month: '2027-01', today });
 assert.strictEqual(fc.finding.prospects, 1);
 assert.strictEqual(fc.finding.leads, 1);
-assert.strictEqual(fc.finding.attempts, 1);
+assert.strictEqual(fc.finding.attempts, 2, 'call note + email note');
 assert.strictEqual(fc.finding.gone_cold, 1, 'c2: no touch for 14+ days; c3 not a fit');
 
 // Drill splits proposals from small quotes, and takes an exact week

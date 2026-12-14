@@ -374,7 +374,7 @@ function drawWorkList() {
         <td class="pr-3 whitespace-nowrap ${r.cold || !r.last_touch ? 'text-orange-700 font-semibold' : ''}">${ago(r.last_touch)}</td>
         <td class="pr-3 text-slate-600">${esc(r.last_outcome || '')}</td>
         <td><a href="${esc(r.url)}" target="_blank" rel="noopener" class="text-plum hover:underline whitespace-nowrap">Open in CRM ›</a></td></tr>`).join('')}</tbody></table></div>
-      <div class="text-xs text-slate-500 mt-2">Add a "Call:" note on the contact after every Linkus call. Click a column heading to sort.</div>`
+      <div class="text-xs text-slate-500 mt-2">Add a "Call:" note on the contact after every Linkus call, and an "Email:" note after every email sent from Outlook. Click a column heading to sort.</div>`
     : `<div class="text-sm text-slate-500">${q ? 'Nobody matches that search.' : 'Nobody here yet. Tag contacts prospect, lead or prequalified in the CRM and they appear here within 10 minutes.'}</div>`}`;
   el.querySelectorAll('[data-wl]').forEach(b => b.onclick = () => { state.wlStage = b.dataset.wl; drawWorkList(); });
   el.querySelectorAll('[data-sort]').forEach(b => b.onclick = () => {
