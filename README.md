@@ -44,6 +44,12 @@ A CRM-style overview, plus the KPI and sales tracker. Everyone signed in sees th
 - **Activity against what's needed**: calls and messages, prospects, leads, prequalified, meetings, quotes and deals won, against what the target needs (Nonstop Sales Boom p54 ratios), counted from the month activity tracking started.
 - **Source** comes from the deal's Source field in the CRM.
 
+## Where activity comes from
+
+- **Calls and messages (attempts)**: everything on the contact's conversation in the CRM: emails sent from Outlook (once the rep's mailbox is synced), Linkus calls (once they log to the CRM), and WhatsApp / SMS sent from the CRM. "Call:" and "Email:" notes still count for anything not synced; a note is ignored when the same rep already has a synced call or email to that contact that day, so nothing counts twice.
+- **Meetings**: the "New meeting" and "Client meeting" calendars, plus appointments synced from each rep's Outlook calendar (set the rep's calendar to **Two-way Sync**). A synced meeting only counts when the contact carries a Prospect, Lead, Prequalified or Client tag; Client-tagged contacts count as client meetings. Internal and personal appointments are skipped and never stored.
+- Only contacts with a funnel tag are read, so a new person met through Outlook needs a tag before their activity counts.
+
 ## Forecast
 
 Everyone signed in sees the Forecast for the whole team and for each person.

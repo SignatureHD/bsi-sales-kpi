@@ -6,7 +6,7 @@ const path = require('path');
 const express = require('express');
 const { createClient } = require('@supabase/supabase-js');
 const { syncAll, dealUrl, runJobs, checkAccess, api: crmApi } = require('./lib/crm');
-const { compute, drill, drillPeople, workList, schedule, PCT_COMPLETE, STATUS } = require('./lib/kpi');
+const { dedupeTouches, compute, drill, drillPeople, workList, schedule, PCT_COMPLETE, STATUS } = require('./lib/kpi');
 const { syncFunnel, funnelStatus, tagCounts } = require('./lib/funnel');
 const { forecast, changes, takeSnapshot, snapshotDue, saDate } = require('./lib/forecast');
 const { dashboard } = require('./lib/dashboard');
@@ -54,7 +54,7 @@ async function loadAll() {
     all('goals_plans'),
   ]);
   const calendarsFound = (funnelStatus().calendars_found || []).length > 0;
-  cache = { at: Date.now(), data: { opps, history, invoices, targets, overrides, reps, access, lastSync, events, prospects, touches,
+  cache = { at: Date.now(), data: { opps, history, invoices, targets, overrides, reps, access, lastSync, events, prospects, touches: dedupeTouches(touches),
     jobs: jobs.filter(j => j.status === 'done' && j.opportunity_id), calendarsFound,
     goalsPlans: goalsPlans.map(g => ({ ...g, goal: Number(g.goal), floor: g.floor == null ? null : Number(g.floor), secured_start: Number(g.secured_start), new_share: Number(g.new_share), avg_first_sale: Number(g.avg_first_sale), contact_to_lead: Number(g.contact_to_lead), lead_to_prequal: Number(g.lead_to_prequal), prequal_to_sale: Number(g.prequal_to_sale) })) } };
   return cache.data;

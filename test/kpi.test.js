@@ -145,3 +145,21 @@ assert.strictEqual(ex.finding.prospects, 0, 'tagged before the clean-up: not new
 assert.strictEqual(ex.finding.leads, 0);
 
 console.log('All KPI tests passed');
+
+// Synced calls / emails replace same-day notes for the same contact and rep
+{
+  const { dedupeTouches, touchLabel } = require('../lib/kpi');
+  const t = [
+    { id: 'note:1', kind: 'email_note', contact_id: 'c1', owner_crm_user_id: A, at: '2027-01-10T08:00:00Z', outcome: 'sent proposal' },
+    { id: 'msg:1', kind: 'email', contact_id: 'c1', owner_crm_user_id: A, at: '2027-01-10T07:55:00Z', outcome: 'Proposal' },
+    { id: 'note:2', kind: 'call_note', contact_id: 'c1', owner_crm_user_id: A, at: '2027-01-10T09:00:00Z', outcome: 'no answer' },
+    { id: 'note:3', kind: 'email_note', contact_id: 'c1', owner_crm_user_id: A, at: '2027-01-11T09:00:00Z', outcome: 'follow up' },
+    { id: 'msg:2', kind: 'call', contact_id: 'c2', owner_crm_user_id: B, at: '2027-01-10T23:30:00Z', outcome: null },
+    { id: 'note:4', kind: 'call_note', contact_id: 'c2', owner_crm_user_id: B, at: '2027-01-11T06:00:00Z', outcome: 'spoke' },
+  ];
+  const kept = dedupeTouches(t).map(x => x.id);
+  assert.deepStrictEqual(kept, ['msg:1', 'note:2', 'note:3', 'msg:2'], 'note dropped only when a synced touch exists same SAST day');
+  assert.strictEqual(touchLabel(t[1]), 'Email: Proposal');
+  assert.strictEqual(touchLabel(t[4]), 'Call');
+  console.log('dedupeTouches ok');
+}
