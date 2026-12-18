@@ -1,0 +1,68 @@
+const assert = require('assert');
+const { radar, accountBook } = require('../lib/radar');
+
+// Names differ between finance and the CRM.
+const book = accountBook([
+  { client: 'FASTCASH TRUST t/a KND Finance' }, { client: 'FINFIX' }, { client: 'Barko Loans' }, { client: 'Capitec Bank Ltd' }, { client: 'First Rand Bank Limited' },
+]);
+assert.strictEqual(book.match('KND Finance'), 'fastcash trust t a knd finance', 'trading-as name');
+assert.strictEqual(book.match('FinFix Shared Services (Pty) Ltd'), 'finfix', 'whole-word prefix');
+assert.strictEqual(book.match('Barko Financial Services (Pty) Ltd'), 'barko loans', 'same distinctive first word');
+assert.strictEqual(book.match('Bank Windhoek'), null, 'generic first word does not match');
+assert.strictEqual(book.match('First National Bank'), null, 'generic first word does not match');
+assert.strictEqual(book.match('Private'), null);
+
+const A = 'a', B = 'b';
+const today = new Date('2026-12-18T10:00:00Z');
+const data = {
+  reps: [{ crm_user_id: A, name: 'Rep A', active: true }, { crm_user_id: B, name: 'Rep B', active: true }],
+  invoices: [
+    { client: 'Big Client Ltd', invoice_date: '2026-03-01', amount_excl_vat: 900000, programme: 'X', crm_user_id: A },
+    { client: 'Big Client Ltd', invoice_date: '2026-06-01', amount_excl_vat: 100000, programme: 'Y', crm_user_id: A },
+    { client: 'Repeat Co', invoice_date: '2026-02-01', amount_excl_vat: 200000, programme: 'X', crm_user_id: A },
+    { client: 'Jane Learner', invoice_date: '2026-05-01', amount_excl_vat: 8000, programme: 'DC', crm_user_id: B },
+  ],
+  opps: [
+    { id: 'o1', owner_crm_user_id: B, status: 'open', stage_order: 6, stage_name: 'Decision', value_zar: 50000, company: 'New Bank', contact_id: 'c1', created_at: '2026-11-01' },
+    { id: 'o2', owner_crm_user_id: B, status: 'open', stage_order: 1, stage_name: 'Discovery', value_zar: 0, company: 'New Bank', contact_id: 'c2', created_at: '2026-11-01' },
+    { id: 'o3', owner_crm_user_id: A, status: 'open', stage_order: 5, stage_name: 'Evaluation', value_zar: 70000, company: 'Repeat Co (Pty) Ltd', contact_id: 'c3', created_at: '2026-11-01' },
+    { id: 'o4', owner_crm_user_id: A, status: 'won', stage_order: 8, value_zar: 300000, company: 'Fresh Co', contact_id: 'c4', created_at: '2026-10-01', close_date: '2026-12-01', source: 'Big Client Referral' },
+    { id: 'o5', owner_crm_user_id: B, status: 'abandoned', stage_order: 1, value_zar: 0, company: 'Cold Co', contact_id: 'c5', created_at: '2026-09-01' },
+    { id: 'o6', owner_crm_user_id: A, status: 'won', stage_order: 8, value_zar: 99000, company: 'Old Win', contact_id: 'c6', created_at: '2026-01-01', close_date: '2026-02-01' },
+  ],
+  prospects: [
+    { contact_id: 'p1', owner_crm_user_id: B, name: 'Pat', company: 'Prospect Co', tags: ['prospect'], prospect_at: '2026-12-15T08:00:00Z' },
+    { contact_id: 'p2', owner_crm_user_id: B, name: 'Lee', company: 'Lead Co', tags: ['lead'], lead_at: '2026-10-01T08:00:00Z' },
+    { contact_id: 'p3', owner_crm_user_id: A, name: 'Ann', company: 'Big Client Ltd', tags: ['client', 'testimonial'], is_client: true },
+  ],
+  touches: [],
+};
+const r = radar(data, { today, dealUrl: id => `deal/${id}` });
+const at = name => r.dots.filter(d => d.name.startsWith(name)).map(d => `${d.state}${d.ring}`).sort();
+assert.deepStrictEqual(at('New Bank'), ['P1'], 'quote out at a new company; its old Discovery deal does not keep it in Attraction');
+assert.deepStrictEqual(at('Repeat Co'), ['G2'], 'existing client with an Evaluation deal');
+assert.deepStrictEqual(at('Fresh Co'), ['P1'], 'new client won recently is still in Participation');
+assert.deepStrictEqual(at('Old Win'), [], 'old wins drop off');
+assert.ok(at('Big Client').includes('G4'), 'big client with no deal open sits on the outer ring');
+assert.ok(at('Big Client').includes('L2'), 'referral source and testimonial put it in Leverage');
+assert.deepStrictEqual(at('Prospect Co'), ['A4']);
+assert.deepStrictEqual(at('Lead Co'), ['A3']);
+assert.strictEqual(r.dots.find(d => d.name === 'Lead Co').cold, true, 'no touch in 14 days');
+assert.strictEqual(r.dots.find(d => d.name === 'Prospect Co').cold, false);
+assert.ok(!r.dots.some(d => d.name === 'Jane Learner'), 'small clients are counted, not plotted');
+assert.strictEqual(r.benchmarks.growth.small.count, 1);
+assert.strictEqual(r.benchmarks.growth.accounts, 2);
+assert.strictEqual(r.benchmarks.growth.with_deal, 1, 'Repeat Co has a deal open');
+assert.strictEqual(r.benchmarks.leverage.referrals, 1);
+assert.strictEqual(r.benchmarks.attraction.dropped_early, 1);
+assert.strictEqual(r.dots.find(d => d.name.startsWith('New Bank')).deals[0].url, 'deal/o1');
+
+const rb = radar(data, { today, owners: [B] });
+assert.ok(rb.dots.every(d => d.owner === B), 'scoped to one person');
+assert.strictEqual(radar(data, { today, owners: [A] }).benchmarks.growth.small.count, 0, 'small clients counted for their own rep only');
+const pb = rb.people.find(p => p.id === B);
+assert.deepStrictEqual(pb.counts, { A: 2, P: 1, G: 0, L: 0 });
+const pa = r.people.find(p => p.id === A);
+assert.ok(pa.flags.some(f => f.kind === 'farming'), 'no new companies being attracted');
+assert.ok(pa.flags.some(f => f.kind === 'table'), 'R1m with no deal open');
+console.log('radar tests passed');

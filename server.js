@@ -10,6 +10,7 @@ const { dedupeTouches, compute, drill, drillPeople, workList, schedule, PCT_COMP
 const { syncFunnel, funnelStatus, tagCounts } = require('./lib/funnel');
 const { forecast, changes, takeSnapshot, snapshotDue, saDate } = require('./lib/forecast');
 const { dashboard } = require('./lib/dashboard');
+const { radar } = require('./lib/radar');
 const goalsLib = require('./lib/goals');
 
 const {
@@ -243,6 +244,19 @@ app.get('/api/dashboard', auth, async (req, res, next) => {
     result.people = data.reps.filter(r => r.active).map(r => ({ id: r.crm_user_id, name: r.name }));
     result.me = req.user.rep?.crm_user_id || null;
     result.deals = result.deals.map(d => ({ ...d, url: dealUrl(d.id) }));
+    res.json(result);
+  } catch (e) { next(e); }
+});
+
+// Sales Radar (Nonstop Sales Boom ch. 2): performance is public, so everyone sees the team and each person.
+app.get('/api/radar', auth, async (req, res, next) => {
+  try {
+    const data = await loadAll();
+    const base = process.env.CRM_APP_URL || 'https://login.signatureai.co.za';
+    const result = radar(data, { owners: forecastOwners(req, req.query.scope || 'team'), dealUrl,
+      contactUrl: id => `${base}/v2/location/${process.env.CRM_LOCATION_ID}/contacts/detail/${id}` });
+    result.people_all = data.reps.filter(r => r.active).map(r => ({ id: r.crm_user_id, name: r.name }));
+    result.me = req.user.rep?.crm_user_id || null;
     res.json(result);
   } catch (e) { next(e); }
 });

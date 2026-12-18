@@ -62,6 +62,22 @@ Everyone signed in sees the Forecast for the whole team and for each person.
 - Commit / Best case are left out on purpose until the pipeline is clean (review end March 2027).
 - **What changed this week**: the app copies every deal on Friday from 06:00 (and once at the start as a baseline) into `forecast_snapshots`, then lists deals added, won, lost, moved to another month or changed in value since the last copy. Reps don't submit anything.
 
+## Sales Radar
+
+Colleen Francis, Nonstop Sales Boom ch. 2 (pp32-46). Tab **Radar** under This week; everyone sees the team and each person (performance is public). Nothing is typed in: it is drawn from the CRM tags and deals and the invoice file.
+
+| State | Who is in it | Rings (outside in) |
+|---|---|---|
+| Attraction | New companies on the work list (Prospect, Lead, Prequalified tags) and deals at steps 1-2 | Prospect, Lead, Prequalified |
+| Participation | New companies with a deal from step 3 (Qualification), and new clients won in the last 4 months | Qualifying (3), Solution and evaluation (4-5), Quote out or won (6-8) |
+| Growth | Existing clients (Client tag, or invoiced before the deal): their deals, and clients invoiced over R25 000 in the last 12 months with no deal open (outer ring) | No deal open, Qualifying, Solution and evaluation, Quote out or won |
+| Leverage | Referral sources (the deal's Source mentions a referral, e.g. "One Insurance Referral") and contacts tagged `testimonial`, `case study` or `reference` | Reference, Referral or testimonial, Case study |
+
+- Dot size = rand value (the deal, or 12 months' invoicing for a client with no deal open). Dashed = no call or email in 14 days. Colour = the person (the deal or contact owner; for an account, whoever invoiced it most).
+- Company names are matched between finance and the CRM on the trading-as name, a whole-word prefix, or the same distinctive first word (`lib/radar.js`, `accountBook`). Clients under R25 000 (mostly individual learners) are counted, not plotted.
+- **Tunnel vision check** (pp25-31) per person: too much prospecting, closing or farming, and money on the table.
+- Benchmarks per state (pp40-43) and the **Top 10 Growth prospects** (p42).
+
 ## Run
 
 ```

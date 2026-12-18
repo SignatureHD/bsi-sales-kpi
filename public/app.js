@@ -58,7 +58,7 @@ function tabGroups() {
   const rep = !!me.crmUserId, mgr = me.canSeeTeam;
   return [
     ['Today', [...(rep || mgr ? [['worklist', 'Work list']] : []), ...(rep ? [['me', 'My figures']] : [])]],
-    ['This week', [['dashboard', 'Dashboard'], ['forecast', 'Forecast'], ['team', 'Team']]],
+    ['This week', [['dashboard', 'Dashboard'], ['forecast', 'Forecast'], ['radar', 'Radar'], ['team', 'Team']]],
     ['The year', [...(mgr ? [['goals', 'Goals']] : []), ...(rep || mgr ? [['plan', mgr ? 'Plan' : 'My plan'], ['review', mgr ? 'Review' : 'My review']] : [])]],
   ].filter(([, t]) => t.length);
 }
@@ -108,7 +108,8 @@ function scope() { return state.view === 'team' ? (state.rep || 'team') : 'me'; 
 async function refresh() {
   showError('');
   renderTabs();
-  $('view-kpis').hidden = ['settings', 'plan', 'review', 'worklist', 'forecast', 'dashboard', 'goals'].includes(state.view);
+  $('view-kpis').hidden = ['settings', 'plan', 'review', 'worklist', 'forecast', 'dashboard', 'goals', 'radar'].includes(state.view);
+  $('view-radar').hidden = state.view !== 'radar';
   $('view-goals').hidden = state.view !== 'goals';
   $('view-forecast').hidden = state.view !== 'forecast';
   $('view-dashboard').hidden = state.view !== 'dashboard';
@@ -123,6 +124,7 @@ async function refresh() {
     if (state.view === 'worklist') return await renderWorkList();
     if (state.view === 'forecast') return await renderForecast();
     if (state.view === 'dashboard') return await renderDashboard();
+    if (state.view === 'radar') return await renderRadar();
     if (state.view === 'goals') return await renderGoals();
     const [k, t, x] = await Promise.all([
       api(`/api/kpis?scope=${encodeURIComponent(scope())}&month=${state.month}`),
@@ -867,6 +869,151 @@ function showDeals(title, ids) {
   $('drill-rows').innerHTML = rows.map(x => `<tr class="border-b last:border-0"><td class="py-2 pr-3 font-medium">${esc(x.name)}</td><td class="pr-3">${esc(x.company)}</td><td class="pr-3">${esc(x.rep)}</td><td class="pr-3">${esc(x.stage_name || '')}</td><td class="pr-3">${S[x.status] || esc(x.status)}</td><td class="pr-3">${esc(x.source)}</td><td class="pr-3 text-right">${rand(x.value)}</td><td class="whitespace-nowrap"><a href="${esc(x.url)}" target="_blank" rel="noopener" class="text-plum text-xs whitespace-nowrap">Open in CRM ›</a>${delBtn(x.id, x.name)}</td></tr>`).join('');
   $('drill-empty').hidden = rows.length > 0;
   $('drill').hidden = false;
+}
+
+// ---------- Sales Radar (Nonstop Sales Boom ch. 2)
+let rdData = null, rdSel = null;
+const RD_STATE_COLOUR = { A: '#CBD5E1', P: '#475569', G: '#0F766E', L: '#B45309' };
+const RD_TINT = { A: '#F1F5F9', P: '#EEF2FF', G: '#ECFDF5', L: '#FFF7ED' };
+const RD_QUAD = { A: [180, 270], P: [270, 360], G: [0, 90], L: [90, 180] };
+const RD_RING = { 1: [8, 80], 2: [80, 160], 3: [160, 240], 4: [240, 315] };
+const RD_PALETTE = ['#2563EB', '#EA580C', '#7C3AED', '#0D9488', '#DB2777', '#65A30D', '#0891B2'];
+const rdShort = n => { let s = String(n || ''); const ta = s.split(/\bt\/a\b/i); if (ta.length > 1) s = ta[1]; s = s.replace(/\(pty\)|\bpty\b|\bltd\.?|\blimited\b|\bcc\b|\. a division of.*$/ig, '').replace(/\s+/g, ' ').trim(); return s.length > 26 ? s.slice(0, 25) + '…' : s; };
+const rdMoney = v => !v ? '' : v >= 1e6 ? `R${(v / 1e6).toFixed(2)}m` : v >= 1e3 ? `R${Math.round(v / 1e3)}k` : rand(v);
+
+async function renderRadar() {
+  const who = state.rdWho || 'team';
+  try { rdData = await api(`/api/radar?scope=${encodeURIComponent(who)}`); } catch (e) { showError(e.message); return; }
+  const d = rdData;
+  const colour = Object.fromEntries(d.people_all.map((p, i) => [p.id, RD_PALETTE[i % RD_PALETTE.length]]));
+  d.colour = id => colour[id] || '#64748B';
+  $('rd-who').innerHTML = `<option value="team">Whole team</option>` + d.people_all.map(p => `<option value="${esc(p.id)}">${esc(p.name)}${p.id === d.me ? ' (me)' : ''}</option>`).join('');
+  $('rd-who').value = who;
+  $('rd-who').onchange = () => { state.rdWho = $('rd-who').value; rdSel = null; renderRadar(); };
+  $('rd-note').textContent = `Invoices from ${monthName(d.invoices_from)} to now, plus the CRM deals and tags (refreshed every 10 minutes).`;
+  const g = d.benchmarks.growth;
+  const tile = (label, big, sub, tone = '') => `<div class="bg-white rounded-xl border border-slate-200 p-4"><div class="text-sm text-slate-500">${label}</div><div class="text-2xl font-bold num mt-1 ${tone}">${big}</div><div class="text-xs text-slate-500 mt-1">${sub}</div></div>`;
+  $('rd-tiles').innerHTML = [
+    tile('Invoiced, last 12 months', rdMoney(g.all_total) || 'R0', `${g.accounts + g.small.count} clients`),
+    tile('Main accounts', g.all_total ? pct(g.total / g.all_total) : '–', `${g.accounts} clients over ${rdMoney(d.account_min)}${g.top3_share != null ? ` · top 3: ${pct(g.top3_share)}` : ''}`),
+    tile('Average per account', rdMoney(g.avg_value) || '–', g.programmes_avg != null ? `${num(g.programmes_avg, 1)} programmes bought each` : ''),
+    tile('Accounts with a deal open', `${g.with_deal} of ${g.accounts}`, 'Open deal, or won in the last 4 months', g.accounts && g.with_deal / g.accounts < 0.5 ? 'text-orange-700' : ''),
+  ].join('');
+  const owners = [...new Set(d.dots.map(x => x.owner).filter(Boolean))];
+  $('rd-legend').innerHTML = owners.map(id => `<span class="flex items-center gap-1.5"><span class="h-3 w-3 rounded-full" style="background:${d.colour(id)}"></span>${esc(d.people_all.find(p => p.id === id)?.name || 'Unassigned')}</span>`).join('')
+    + `<span class="flex items-center gap-1.5"><span class="h-3 w-3 rounded-full border-2 border-dashed border-slate-500"></span>No call or email in 14 days</span>`;
+  drawRadar();
+  drawRadarPeople();
+  drawRadarBench();
+  drawRadarTop();
+}
+
+function drawRadar() {
+  const d = rdData, C = 320, R = 315;
+  const maxV = Math.max(1, ...d.dots.map(x => x.value || 0));
+  const radius = v => v > 0 ? 5 + 13 * Math.sqrt(v / maxV) : 5.5;
+  const pt = (deg, r) => [C + r * Math.cos(deg * Math.PI / 180), C + r * Math.sin(deg * Math.PI / 180)];
+  // Lay out each state's ring: biggest first, spread along the arc, in up to 3 bands when crowded.
+  const placed = [];
+  const groups = {};
+  d.dots.forEach(x => { (groups[`${x.state}|${x.ring}`] ||= []).push(x); });
+  for (const [k, list] of Object.entries(groups)) {
+    const [s, ring] = k.split('|');
+    const [a0, a1] = RD_QUAD[s], [r0, r1] = RD_RING[ring];
+    const mid = (r0 + r1) / 2, n = list.length;
+    const cap = Math.max(1, Math.floor(mid * (Math.PI / 2) * 0.86 / 26));
+    const bands = Math.min(3, Math.ceil(n / cap));
+    const offs = bands === 1 ? [0] : bands === 2 ? [-0.22, 0.22] : [-0.3, 0, 0.3];
+    list.sort((a, b) => (b.value || 0) - (a.value || 0)).forEach((x, i) => {
+      const band = i % bands, j = Math.floor(i / bands), m = Math.ceil((n - band) / bands);
+      const f = Math.min(0.94, 0.07 + 0.86 * (j + 0.5 + (bands > 1 ? band * 0.35 : 0)) / m);
+      const r = Math.max(r0 + 10, Math.min(r1 - 8, mid + offs[band] * (r1 - r0)));
+      const [cx, cy] = pt(a0 + (a1 - a0) * f, r);
+      placed.push({ x, cx, cy, rd: radius(x.value) });
+    });
+  }
+  const id = x => `${x.state}|${x.key}`;
+  const wedge = `M${C} ${C} L${C + R} ${C} A${R} ${R} 0 0 0 ${pt(-35, R).join(' ')} Z`;
+  const quads = Object.entries(RD_QUAD).map(([s, [a0, a1]]) => `<path d="M${C} ${C} L${pt(a0, R).join(' ')} A${R} ${R} 0 0 1 ${pt(a1, R).join(' ')} Z" fill="${RD_TINT[s]}"/>`).join('');
+  const rings = [315, 240, 160, 80].map((r, i) => `<circle cx="${C}" cy="${C}" r="${r}" fill="none" stroke="${i ? '#CBD5E1' : '#94A3B8'}" stroke-width="${i ? 1 : 1.5}"/>`).join('');
+  const title = (t, x, y, anchor) => `<text x="${x}" y="${y}" text-anchor="${anchor}" font-size="14" font-weight="700" letter-spacing="1" fill="#334155">${t}</text>`;
+  const sel = placed.find(p => id(p.x) === rdSel);
+  // Labels for the biggest dots (and the one picked), skipped where they would collide.
+  const boxes = [];
+  const labels = [...placed].filter(p => p.x.value > 0).sort((a, b) => b.x.value - a.x.value).slice(0, 10);
+  if (sel && !labels.includes(sel)) labels.push(sel);
+  const labelSvg = labels.map(p => {
+    const left = p.x.state === 'A' || p.x.state === 'L';
+    const t = rdShort(p.x.name), w = t.length * 5.9, x = left ? p.cx - p.rd - 4 : p.cx + p.rd + 4, y = p.cy + 4;
+    const b = { x0: left ? x - w : x, x1: left ? x : x + w, y0: y - 11, y1: y + 3 };
+    if (p !== sel && boxes.some(o => b.x0 < o.x1 && b.x1 > o.x0 && b.y0 < o.y1 && b.y1 > o.y0)) return '';
+    boxes.push(b);
+    return `<text x="${x}" y="${y}" text-anchor="${left ? 'end' : 'start'}" font-size="11" font-weight="600" fill="#1E293B" paint-order="stroke" stroke="#FFFFFF" stroke-width="3" pointer-events="none">${esc(t)}</text>`;
+  }).join('');
+  const dotsSvg = [...placed].sort((a, b) => b.rd - a.rd).map(p => {
+    const c = d.colour(p.x.owner), on = id(p.x) === rdSel;
+    const look = p.x.cold ? `fill="#FFFFFF" stroke="${c}" stroke-width="2" stroke-dasharray="3 2"` : `fill="${c}" stroke="#FFFFFF" stroke-width="1.5"`;
+    const label = `${p.x.name}, ${p.x.state_name}, ${p.x.ring_name}, ${p.x.rep}${p.x.value ? ', ' + rand(p.x.value) : ''}`;
+    return `${on ? `<circle cx="${p.cx}" cy="${p.cy}" r="${p.rd + 4}" fill="none" stroke="#0F172A" stroke-width="2"/>` : ''}<circle data-dot="${esc(id(p.x))}" cx="${p.cx}" cy="${p.cy}" r="${p.rd}" ${look} tabindex="0" role="button" aria-label="${esc(label)}" class="cursor-pointer focus:outline-none"><title>${esc(label)}</title></circle>`;
+  }).join('');
+  const empty = s => d.dots.some(x => x.state === s) ? '' : (() => { const [a0, a1] = RD_QUAD[s]; const [x, y] = pt((a0 + a1) / 2, 170); return `<text x="${x}" y="${y}" text-anchor="middle" font-size="12" fill="#64748B">Nothing here yet</text>`; })();
+  $('rd-svg').innerHTML = `<defs><linearGradient id="rd-sweep" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#83488E" stop-opacity="0"/><stop offset="1" stop-color="#83488E" stop-opacity="0.12"/></linearGradient></defs>
+    ${quads}<path d="${wedge}" fill="url(#rd-sweep)" class="rd-sweep" style="transform-origin:${C}px ${C}px"/>${rings}
+    <line x1="${C - R}" y1="${C}" x2="${C + R}" y2="${C}" stroke="#94A3B8" stroke-width="1.5"/><line x1="${C}" y1="${C - R}" x2="${C}" y2="${C + R}" stroke="#94A3B8" stroke-width="1.5"/>
+    ${title('ATTRACTION', -56, -22, 'start')}${title('PARTICIPATION', 696, -22, 'end')}${title('GROWTH', 696, 676, 'end')}${title('LEVERAGE', -56, 676, 'start')}
+    ${['A', 'P', 'G', 'L'].map(empty).join('')}${dotsSvg}${labelSvg}`;
+  $('rd-svg').querySelectorAll('[data-dot]').forEach(el => {
+    const pick = () => { rdSel = el.dataset.dot; drawRadar(); };
+    el.onclick = pick;
+    el.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(); } };
+  });
+  drawRadarDetail(placed.find(p => id(p.x) === rdSel)?.x || null);
+}
+
+function drawRadarDetail(x) {
+  const el = $('rd-detail');
+  const rings = 'Rings, from the outside in. Attraction: Prospect, Lead, Prequalified. Participation and Growth: No deal open (Growth only), Qualifying, Solution and evaluation, Quote out or won. Leverage: Reference, Referral or testimonial, Case study.';
+  if (!x) { el.innerHTML = `<div class="text-slate-600">${rings}</div>`; return; }
+  const links = (x.deals || []).filter(dl => dl.url).map(dl => `<a href="${esc(dl.url)}" target="_blank" rel="noopener" class="text-plum hover:underline whitespace-nowrap">Open deal in CRM ›</a>`);
+  if (x.url) links.push(`<a href="${esc(x.url)}" target="_blank" rel="noopener" class="text-plum hover:underline whitespace-nowrap">Open contact in CRM ›</a>`);
+  el.innerHTML = `<div class="flex flex-wrap items-baseline gap-x-4 gap-y-1"><span class="text-base font-bold">${esc(x.name)}</span>
+    <span class="text-slate-600">${esc(x.state_name)} · ${esc(x.ring_name)} · ${esc(x.rep)}${x.value ? ' · ' + rand(x.value) : ''}${x.cold ? ' · <span class="text-orange-700 font-semibold">no call or email in 14 days</span>' : ''}</span></div>
+    <ul class="mt-2 space-y-0.5 text-slate-700">${(x.notes || []).slice(0, 5).map(n => `<li>${esc(n)}</li>`).join('')}</ul>
+    ${links.length ? `<div class="mt-2 flex flex-wrap gap-4">${[...new Set(links)].slice(0, 4).join('')}</div>` : ''}
+    <div class="mt-3 text-xs text-slate-500">${rings}</div>`;
+}
+
+function drawRadarPeople() {
+  const d = rdData;
+  const seg = (s, n, total) => n ? `<div class="flex items-center justify-center text-[11px] font-bold ${s === 'A' ? 'text-slate-800' : 'text-white'}" style="width:${n / total * 100}%;background:${RD_STATE_COLOUR[s]}">${n / total >= 0.12 ? `${s} ${n}` : ''}</div>` : '';
+  $('rd-people').innerHTML = d.people.length ? d.people.map(p => `<div>
+      <div class="flex justify-between text-sm"><span class="font-semibold flex items-center gap-2"><span class="h-2.5 w-2.5 rounded-full" style="background:${d.colour(p.id)}"></span>${esc(p.name)}</span><span class="text-xs text-slate-500">${p.total} on the radar</span></div>
+      <div class="flex h-6 rounded-md overflow-hidden mt-1.5 bg-slate-100">${['A', 'P', 'G', 'L'].map(s => seg(s, p.counts[s], p.total)).join('')}</div>
+      ${p.flags.length ? p.flags.map(f => `<p class="text-xs text-orange-800 mt-1.5"><b>${esc(f.title)}.</b> ${esc(f.text)}</p>`).join('') : '<p class="text-xs text-green-700 mt-1.5"><b>Balanced.</b> Clients and prospects in every state.</p>'}
+    </div>`).join('') + `<div class="flex flex-wrap gap-3 text-[11px] text-slate-600">${Object.entries(d.states).map(([s, n]) => `<span class="flex items-center gap-1"><span class="h-2.5 w-2.5" style="background:${RD_STATE_COLOUR[s]}"></span>${n}</span>`).join('')}</div>`
+    : '<p class="text-sm text-slate-500">Nobody on the radar yet.</p>';
+}
+
+function drawRadarBench() {
+  const b = rdData.benchmarks;
+  const row = (l, v, tone = '') => `<div class="flex justify-between gap-3"><span class="text-slate-600">${l}</span><b class="num ${tone}">${v}</b></div>`;
+  const card = (s, rows) => `<div class="bg-white rounded-xl border border-slate-200 border-t-4 p-4 text-sm" style="border-top-color:${RD_STATE_COLOUR[s]}"><h3 class="font-semibold mb-2">${rdData.states[s]}</h3><div class="space-y-1.5">${rows.join('')}</div></div>`;
+  const a = b.attraction, p = b.participation, g = b.growth, l = b.leverage;
+  $('rd-bench').innerHTML = [
+    card('A', [row('Prospects', a.prospects), row('Leads', a.leads), row('Prequalified', a.prequalified), row('Gone cold (14 days)', a.cold, a.cold ? 'text-orange-700' : ''), row('Dropped at steps 1-2, 12 months', a.dropped_early), row('New clients won, 12 months', a.new_won_12m)]),
+    card('P', [row('Open deals, Qualification onwards', p.open_qualified), row('With a quote value', `${p.with_quote} of ${p.open_qualified}`, p.open_qualified && p.with_quote / p.open_qualified < 0.5 ? 'text-orange-700' : ''), row('Open quote value', rand(p.quote_value)), row('Won, last 90 days', `${rand(p.won_90d)} (${p.won_90d_count})`), row('Lost with a reason, 12 months', `${p.lost_with_reason} of ${p.lost_12m}`, p.lost_12m && p.lost_with_reason < p.lost_12m ? 'text-orange-700' : '')]),
+    card('G', [row(`Accounts over ${rdMoney(rdData.account_min)}`, g.accounts), row('Average 12-month value', rand(g.avg_value)), row('Programmes per account', num(g.programmes_avg, 1)), row('Accounts with a deal open', `${g.with_deal} of ${g.accounts}`, g.accounts && g.with_deal / g.accounts < 0.5 ? 'text-orange-700' : ''), row('Smaller clients (not plotted)', `${g.small.count} · ${rand(g.small.total)}`)]),
+    card('L', [row('Referrals logged, 12 months', l.referrals), row('Value of referred deals', rand(l.referral_value)), row('Testimonials', l.testimonials), row('Case studies', l.case_studies), row('References', l.references)]),
+  ].join('');
+}
+
+function drawRadarTop() {
+  const top = rdData.benchmarks.growth.top;
+  const day = s => s ? new Date(s).toLocaleDateString('en-ZA', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
+  $('rd-top').innerHTML = top.length ? `<thead class="text-left text-slate-500 border-b"><tr><th class="py-2 pr-3">Client</th><th class="pr-3">Rep</th><th class="pr-3 text-right">Invoiced, 12 months</th><th class="pr-3 text-right">Programmes</th><th class="pr-3">Last invoice</th><th class="pr-3">Deal open</th></tr></thead>
+    <tbody>${top.map(t => `<tr class="border-b last:border-0"><td class="py-2 pr-3 font-medium">${esc(rdShort(t.name))}</td><td class="pr-3">${esc(t.rep)}</td><td class="pr-3 text-right">${rand(t.total)}</td><td class="pr-3 text-right">${t.programmes}</td><td class="pr-3">${day(t.last)}</td>
+      <td class="pr-3">${t.deal ? `<span class="text-green-700 font-semibold">${esc(t.deal.note.split(':')[0])}</span>${t.deal.url ? ` <a href="${esc(t.deal.url)}" target="_blank" rel="noopener" class="text-plum text-xs whitespace-nowrap">Open ›</a>` : ''}` : '<span class="text-orange-700 font-semibold">None open</span>'}</td></tr>`).join('')}</tbody>`
+    : '<tbody><tr><td class="py-2 text-slate-500">No invoices for this person in the last 12 months.</td></tr></tbody>';
 }
 
 // ---------- Prospecting goals (Nonstop Sales Boom pp50-54)
