@@ -74,4 +74,20 @@ assert.deepStrictEqual(pb.counts, { A: 2, P: 2, G: 0, L: 0 });
 const pa = r.people.find(p => p.id === A);
 assert.ok(pa.flags.some(f => f.kind === 'farming'), 'no new companies being attracted');
 assert.ok(pa.flags.some(f => f.kind === 'table'), 'R1m with no deal open');
+// ROCR matrix and Leverage KPIs
+const lev = r.benchmarks.leverage;
+const q = name => lev.matrix.find(m => m.name.startsWith(name))?.quadrant;
+assert.strictEqual(q('Big Client'), 'Dynamic', 'two programmes and a referral');
+assert.strictEqual(q('Fresh Co'), 'Transient', 'new client, one purchase, no referral');
+assert.strictEqual(lev.matrix.find(m => m.name.startsWith('Big Client')).rocr, 1300000, 'ROCR = bought + referred');
+const data2 = { ...data, prospects: [...data.prospects, { contact_id: 'c4', owner_crm_user_id: A, name: 'Fay', company: 'Fresh Co', tags: ['client', 'leverage asked', 'key brand'], is_client: true, tag_dates: { 'leverage asked': '2026-12-10T08:00:00Z' } }],
+  clientTouches: [{ contact_id: 'c4', kind: 'survey_note', at: '2026-12-05T08:00:00Z' }, { contact_id: 'p3', kind: 'call_note', at: '2026-12-01T08:00:00Z' }],
+  events: [{ kind: 'event', start_at: '2026-11-20T08:00:00Z' }] };
+data2.opps = data2.opps.map(o => o.id === 'o4' ? { ...o, close_date: '2026-11-01' } : o);
+const l2 = radar(data2, { today }).benchmarks.leverage;
+assert.strictEqual(l2.asks_month, 1, 'leverage asked this month');
+assert.strictEqual(l2.checkins_due, 1); assert.strictEqual(l2.checkins_done, 1, 'Survey: note after the win');
+assert.strictEqual(l2.contacted_30d, 2, 'Fresh Co and Big Client touched in the last 30 days');
+assert.strictEqual(l2.events_quarter, 1);
+assert.ok(l2.matrix.find(m => m.name.startsWith('Fresh Co')).brand, 'key brand tag');
 console.log('radar tests passed');

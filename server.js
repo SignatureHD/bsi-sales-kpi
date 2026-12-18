@@ -47,15 +47,15 @@ async function loadAll() {
     }
     return out;
   };
-  const [opps, history, invoices, targets, overrides, reps, access, lastSync, events, prospects, touches, jobs, goalsPlans] = await Promise.all([
+  const [opps, history, invoices, targets, overrides, reps, access, lastSync, events, prospects, touches, jobs, goalsPlans, clientTouches] = await Promise.all([
     all('opportunities'), all('opportunity_stage_history'), all('invoices'), all('targets'),
     all('ratio_overrides'), all('reps'), all('access_list'),
     db.from('sync_runs').select('*').order('id', { ascending: false }).limit(1).then(r => r.data?.[0] || null),
     all('calendar_events'), all('prospects'), all('touches'), all('crm_jobs', 'opportunity_id,status'),
-    all('goals_plans'),
+    all('goals_plans'), all('client_touches').catch(() => []),
   ]);
   const calendarsFound = (funnelStatus().calendars_found || []).length > 0;
-  cache = { at: Date.now(), data: { opps, history, invoices, targets, overrides, reps, access, lastSync, events, prospects, touches: dedupeTouches(touches),
+  cache = { at: Date.now(), data: { opps, history, invoices, targets, overrides, reps, access, lastSync, events, prospects, touches: dedupeTouches(touches), clientTouches,
     jobs: jobs.filter(j => j.status === 'done' && j.opportunity_id), calendarsFound,
     goalsPlans: goalsPlans.map(g => ({ ...g, goal: Number(g.goal), floor: g.floor == null ? null : Number(g.floor), secured_start: Number(g.secured_start), new_share: Number(g.new_share), avg_first_sale: Number(g.avg_first_sale), contact_to_lead: Number(g.contact_to_lead), lead_to_prequal: Number(g.lead_to_prequal), prequal_to_sale: Number(g.prequal_to_sale) })) } };
   return cache.data;

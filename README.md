@@ -78,6 +78,9 @@ Colleen Francis, Nonstop Sales Boom ch. 2 (pp32-46). Tab **Radar** under This we
 - **Tunnel vision check** (pp25-31) per person: too much prospecting, closing or farming, and money on the table.
 - Benchmarks per state (pp40-43), including **Return on client relationship** (12 months' invoicing plus deals the client referred), and the **Top 10 Growth prospects** (p42) with each client's Leverage status.
 - Referrers who are not clients (e.g. One Insurance) are **referral partners**: listed under Leverage, not plotted.
+- **ROCR matrix** (ch 11): each client's Return on Client Relationship (bought over the years + business referred; ★ tag `key brand`), placed by retention (two or more years or programmes, a repeat deal, or billed over 6+ months) against referral: Dynamic, Missed opportunity, Flash in the pan, Transient. Review the top 10 every January.
+- **Leverage KPIs**: asks this month (date the `leverage asked` tag first appears, kept in `prospects.tag_dates`), 30-day check-ins (a `Survey:` note on the client contact after a win), clients contacted in the last 30 days and advocates looked after this quarter (`client_touches`: calls, emails and notes with Client-tagged contacts, kept apart from prospecting attempts), client events this quarter (CRM calendar named **Client event**), referral close rate against other sources, share of new deals from referrals or "Client event", clients in Dynamic.
+- **How to ask** guide on the page, and a next step on every Leverage dot.
 
 ## Run
 

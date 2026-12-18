@@ -906,6 +906,7 @@ async function renderRadar() {
   drawRadarPeople();
   drawRadarBench();
   drawRadarTop();
+  drawRadarLeverage();
 }
 
 function drawRadar() {
@@ -979,6 +980,7 @@ function drawRadarDetail(x) {
   el.innerHTML = `<div class="flex flex-wrap items-baseline gap-x-4 gap-y-1"><span class="text-base font-bold">${esc(x.name)}</span>
     <span class="text-slate-600">${esc(x.state_name)} · ${esc(x.ring_name)} · ${esc(x.rep)}${x.value ? ' · ' + rand(x.value) : ''}${x.cold ? ' · <span class="text-orange-700 font-semibold">no call or email in 14 days</span>' : ''}</span></div>
     <ul class="mt-2 space-y-0.5 text-slate-700">${(x.notes || []).slice(0, 5).map(n => `<li>${esc(n)}</li>`).join('')}</ul>
+    ${rdNextStep(x)}
     ${links.length ? `<div class="mt-2 flex flex-wrap gap-4">${[...new Set(links)].slice(0, 4).join('')}</div>` : ''}
     <div class="mt-3 text-xs text-slate-500">${rings}</div>`;
 }
@@ -1010,13 +1012,55 @@ function drawRadarBench() {
   ].join('');
 }
 
+const RD_QUADS = {
+  'Dynamic': { tone: '#0F766E', what: 'Stays and refers. Your best referral sources: reward them.', axis: 'High retention, high referral' },
+  'Missed opportunity': { tone: '#B45309', what: 'Loyal but not referring, usually because nobody asked. Ask for a referral or a case study.', axis: 'High retention, low referral' },
+  'Flash in the pan': { tone: '#7C3AED', what: 'Refers but doesn’t come back. Find out why and win the next programme.', axis: 'Low retention, high referral' },
+  'Transient': { tone: '#64748B', what: 'Bought once, no referral yet. New clients start here: earn the right, then ask. Is this the right type of client?', axis: 'Low retention, low referral' },
+};
+function rdNextStep(x) {
+  if (x.state !== 'L') return '';
+  const step = {
+    'Not asked yet': 'Next: once they have results, do the 30-day check-in, then ask for a testimonial ("Finish this sentence in 25 words or less: I really like BSI because…"). Tag the contact Leverage asked.',
+    'Asked': 'Next: no answer is not a no. Ask again (up to 3 times in 6 months), or offer to draft the testimonial for their approval.',
+    'Gave a referral, testimonial or reference': 'Next: thank them by phone or card, then ask for a specific introduction: a named person inside their company or one they know outside it. Ask whether they would do a case study.',
+    'Case study or speaks for us': 'Next: invite them to speak at the quarterly client event, and look after them every quarter.',
+  }[x.ring_name] || '';
+  return `<div class="mt-2 rounded-md bg-white border border-plum/30 px-3 py-2 text-slate-800"><b class="text-plum">${esc(x.quadrant || '')}${x.brand ? ' ★' : ''}</b> ${esc(step)}</div>`;
+}
+
+function drawRadarLeverage() {
+  const l = rdData.benchmarks.leverage;
+  const kpi = (label, big, sub, warn) => `<div class="rounded-lg border border-slate-200 p-3"><div class="text-xs text-slate-500">${label}</div><div class="text-xl font-bold num mt-0.5 ${warn ? 'text-orange-700' : ''}">${big}</div><div class="text-xs text-slate-500 mt-0.5">${sub}</div></div>`;
+  const of = (a, b) => b ? `${a} of ${b}` : '–';
+  $('rd-lev-kpis').innerHTML = [
+    kpi('Leverage asks this month', l.asks_month, `${l.given_month} testimonials, referrals or references came in`, !l.asks_month),
+    kpi('30-day check-ins done', of(l.checkins_done, l.checkins_due), 'Clients won 30 days to 6 months ago with a Survey: note', l.checkins_due && l.checkins_done < l.checkins_due),
+    kpi('Clients contacted, last 30 days', of(l.contacted_30d, l.clients), 'A call, email or note with the client (aim: all)', l.clients && l.contacted_30d / l.clients < 0.5),
+    kpi('Advocates looked after this quarter', of(l.advocates_looked_after, l.advocates), 'Clients who gave something, contacted this quarter', l.advocates && l.advocates_looked_after < l.advocates),
+    kpi('Client events this quarter', l.events_quarter, `Target 1 · ${l.deals_from_events} deal${l.deals_from_events === 1 ? '' : 's'} from events in 12 months`, !l.events_quarter),
+    kpi('Referral close rate', l.referral_close_rate == null ? '–' : pct(l.referral_close_rate), `Other sources: ${pct(l.other_close_rate)} (book: about 50% against 25-30%)`),
+    kpi('New deals from referrals or events', l.referral_share == null ? '–' : pct(l.referral_share), 'Of deals added in the last 12 months'),
+    kpi('Clients in Dynamic', of(l.quadrants[0].count, l.clients), 'Stay and refer: the goal for every main client', !l.quadrants[0].count),
+  ].join('');
+  $('rd-lev-overdue').innerHTML = l.checkins_overdue.length ? `<span class="text-orange-700 font-semibold">Check-in due:</span> ${l.checkins_overdue.map(o => `${o.url ? `<a href="${esc(o.url)}" target="_blank" rel="noopener" class="text-plum hover:underline">${esc(rdShort(o.name))}</a>` : esc(rdShort(o.name))} (${esc(o.rep)}, won ${esc(o.won)})`).join(' · ')}` : '';
+  const chip = m => `<span class="inline-flex items-center gap-1 rounded-full bg-white border border-slate-200 px-2.5 py-1 text-xs" title="${esc(`${m.name}: bought ${rand(m.bought)}, referred ${rand(m.referred)}; ${m.programmes} programmes; ${m.ring}`)}">${m.brand ? '<span class="text-amber-500">★</span>' : ''}<b>${esc(rdShort(m.name))}</b><span class="text-slate-500">${rdMoney(m.rocr)}</span></span>`;
+  const box = q => { const list = l.matrix.filter(m => m.quadrant === q), d = RD_QUADS[q];
+    return `<div class="rounded-lg border-2 p-3 min-h-[9rem]" style="border-color:${d.tone}33;background:${d.tone}0D"><div class="flex justify-between items-baseline gap-2"><b style="color:${d.tone}">${q}</b><span class="text-xs text-slate-500">${d.axis} · ${list.length}</span></div>
+      <p class="text-xs text-slate-600 mt-1">${esc(d.what)}</p><div class="flex flex-wrap gap-1.5 mt-2">${list.map(chip).join('') || '<span class="text-xs text-slate-400">None yet</span>'}</div></div>`; };
+  $('rd-matrix').innerHTML = `<div class="flex gap-2"><div class="hidden sm:flex items-center"><span class="text-[11px] uppercase tracking-wide text-slate-500 [writing-mode:vertical-rl] rotate-180">Referral ↑</span></div>
+    <div class="flex-1"><div class="grid gap-3 sm:grid-cols-2">${box('Flash in the pan')}${box('Dynamic')}${box('Transient')}${box('Missed opportunity')}</div>
+    <div class="text-[11px] uppercase tracking-wide text-slate-500 text-right mt-1">Retention →</div>
+    <p class="text-xs text-slate-500 mt-1">Retention: bought in two or more years, bought two or more programmes, won a repeat deal, or billed over six months or more. With only 2026 invoices loaded, one-off buyers show as Transient until older invoices are added (Settings > Data).</p></div></div>`;
+}
+
 function drawRadarTop() {
   const top = rdData.benchmarks.growth.top;
   const day = s => s ? new Date(s).toLocaleDateString('en-ZA', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
   $('rd-top').innerHTML = top.length ? `<thead class="text-left text-slate-500 border-b"><tr><th class="py-2 pr-3">Client</th><th class="pr-3">Rep</th><th class="pr-3 text-right">Invoiced, 12 months</th><th class="pr-3 text-right">Programmes</th><th class="pr-3">Last invoice</th><th class="pr-3">Deal open</th><th class="pr-3">Leverage</th></tr></thead>
     <tbody>${top.map(t => `<tr class="border-b last:border-0"><td class="py-2 pr-3 font-medium">${esc(rdShort(t.name))}</td><td class="pr-3">${esc(t.rep)}</td><td class="pr-3 text-right">${rand(t.total)}</td><td class="pr-3 text-right">${t.programmes}</td><td class="pr-3">${day(t.last)}</td>
       <td class="pr-3">${t.deal ? `<span class="text-green-700 font-semibold">${esc(t.deal.note.split(':')[0])}</span>${t.deal.url ? ` <a href="${esc(t.deal.url)}" target="_blank" rel="noopener" class="text-plum text-xs whitespace-nowrap">Open ›</a>` : ''}` : '<span class="text-orange-700 font-semibold">None open</span>'}</td>
-      <td class="pr-3 ${t.leverage === 'Not asked yet' ? 'text-orange-700' : 'text-green-700'} font-semibold">${esc(t.leverage)}</td></tr>`).join('')}</tbody>`
+      <td class="pr-3"><span class="${t.leverage === 'Not asked yet' ? 'text-orange-700' : 'text-green-700'} font-semibold">${esc(t.leverage)}</span>${t.quadrant ? `<div class="text-xs text-slate-500">${t.brand ? '★ ' : ''}${esc(t.quadrant)}</div>` : ''}</td></tr>`).join('')}</tbody>`
     : '<tbody><tr><td class="py-2 text-slate-500">No invoices for this person in the last 12 months.</td></tr></tbody>';
 }
 
