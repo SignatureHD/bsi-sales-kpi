@@ -940,7 +940,7 @@ function drawRadar() {
   const sel = placed.find(p => id(p.x) === rdSel);
   // Labels for the biggest dots (and the one picked), skipped where they would collide.
   const boxes = [];
-  const labels = [...placed].filter(p => p.x.value > 0).sort((a, b) => b.x.value - a.x.value).slice(0, 10);
+  const labels = [...placed].filter(p => p.x.value > 0 && p.x.state !== 'L').sort((a, b) => b.x.value - a.x.value).slice(0, 10);
   if (sel && !labels.includes(sel)) labels.push(sel);
   const labelSvg = labels.map(p => {
     const left = p.x.state === 'A' || p.x.state === 'L';
@@ -972,7 +972,7 @@ function drawRadar() {
 
 function drawRadarDetail(x) {
   const el = $('rd-detail');
-  const rings = 'Rings, from the outside in. Attraction: Prospect, Lead, Prequalified. Participation and Growth: No deal open (Growth only), Qualifying, Solution and evaluation, Quote out or won. Leverage: Reference, Referral or testimonial, Case study.';
+  const rings = 'Rings, from the outside in. Attraction: Prospect, Lead, Prequalified. Participation and Growth: No deal open (Growth only), Qualifying, Solution and evaluation, Quote out or won. Leverage (every client): Not asked yet, Asked, Gave a referral, testimonial or reference, Case study or speaks for us.';
   if (!x) { el.innerHTML = `<div class="text-slate-600">${rings}</div>`; return; }
   const links = (x.deals || []).filter(dl => dl.url).map(dl => `<a href="${esc(dl.url)}" target="_blank" rel="noopener" class="text-plum hover:underline whitespace-nowrap">Open deal in CRM ›</a>`);
   if (x.url) links.push(`<a href="${esc(x.url)}" target="_blank" rel="noopener" class="text-plum hover:underline whitespace-nowrap">Open contact in CRM ›</a>`);
@@ -1003,16 +1003,20 @@ function drawRadarBench() {
     card('A', [row('Prospects', a.prospects), row('Leads', a.leads), row('Prequalified', a.prequalified), row('Gone cold (14 days)', a.cold, a.cold ? 'text-orange-700' : ''), row('Dropped at steps 1-2, 12 months', a.dropped_early), row('New clients won, 12 months', a.new_won_12m)]),
     card('P', [row('Open deals, Qualification onwards', p.open_qualified), row('With a quote value', `${p.with_quote} of ${p.open_qualified}`, p.open_qualified && p.with_quote / p.open_qualified < 0.5 ? 'text-orange-700' : ''), row('Open quote value', rand(p.quote_value)), row('Won, last 90 days', `${rand(p.won_90d)} (${p.won_90d_count})`), row('Lost with a reason, 12 months', `${p.lost_with_reason} of ${p.lost_12m}`, p.lost_12m && p.lost_with_reason < p.lost_12m ? 'text-orange-700' : '')]),
     card('G', [row(`Accounts over ${rdMoney(rdData.account_min)}`, g.accounts), row('Average 12-month value', rand(g.avg_value)), row('Programmes per account', num(g.programmes_avg, 1)), row('Accounts with a deal open', `${g.with_deal} of ${g.accounts}`, g.accounts && g.with_deal / g.accounts < 0.5 ? 'text-orange-700' : ''), row('Smaller clients (not plotted)', `${g.small.count} · ${rand(g.small.total)}`)]),
-    card('L', [row('Referrals logged, 12 months', l.referrals), row('Value of referred deals', rand(l.referral_value)), row('Testimonials', l.testimonials), row('Case studies', l.case_studies), row('References', l.references)]),
+    card('L', [row('Clients asked', `${l.asked} of ${l.clients}`, l.clients && l.asked / l.clients < 0.25 ? 'text-orange-700' : ''), row('Clients who gave something', `${l.gave} of ${l.clients}`),
+      row('Referrals from clients', `${l.referrals}${l.referral_value ? ` (${rdMoney(l.referral_value)})` : ''}`), row('Testimonials', l.testimonials), row('References', l.references), row('Case studies', l.case_studies),
+      row('Return on client relationship', rdMoney(l.rocr) || 'R0'),
+      ...(l.partners.length ? [`<div class="pt-2 mt-1 border-t text-xs text-slate-600"><b>Referral partners</b> (not clients): ${l.partners.map(p => `${esc(p.name)} (${p.deals} deal${p.deals === 1 ? '' : 's'}, ${rand(p.value)})`).join('; ')}</div>`] : [])]),
   ].join('');
 }
 
 function drawRadarTop() {
   const top = rdData.benchmarks.growth.top;
   const day = s => s ? new Date(s).toLocaleDateString('en-ZA', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
-  $('rd-top').innerHTML = top.length ? `<thead class="text-left text-slate-500 border-b"><tr><th class="py-2 pr-3">Client</th><th class="pr-3">Rep</th><th class="pr-3 text-right">Invoiced, 12 months</th><th class="pr-3 text-right">Programmes</th><th class="pr-3">Last invoice</th><th class="pr-3">Deal open</th></tr></thead>
+  $('rd-top').innerHTML = top.length ? `<thead class="text-left text-slate-500 border-b"><tr><th class="py-2 pr-3">Client</th><th class="pr-3">Rep</th><th class="pr-3 text-right">Invoiced, 12 months</th><th class="pr-3 text-right">Programmes</th><th class="pr-3">Last invoice</th><th class="pr-3">Deal open</th><th class="pr-3">Leverage</th></tr></thead>
     <tbody>${top.map(t => `<tr class="border-b last:border-0"><td class="py-2 pr-3 font-medium">${esc(rdShort(t.name))}</td><td class="pr-3">${esc(t.rep)}</td><td class="pr-3 text-right">${rand(t.total)}</td><td class="pr-3 text-right">${t.programmes}</td><td class="pr-3">${day(t.last)}</td>
-      <td class="pr-3">${t.deal ? `<span class="text-green-700 font-semibold">${esc(t.deal.note.split(':')[0])}</span>${t.deal.url ? ` <a href="${esc(t.deal.url)}" target="_blank" rel="noopener" class="text-plum text-xs whitespace-nowrap">Open ›</a>` : ''}` : '<span class="text-orange-700 font-semibold">None open</span>'}</td></tr>`).join('')}</tbody>`
+      <td class="pr-3">${t.deal ? `<span class="text-green-700 font-semibold">${esc(t.deal.note.split(':')[0])}</span>${t.deal.url ? ` <a href="${esc(t.deal.url)}" target="_blank" rel="noopener" class="text-plum text-xs whitespace-nowrap">Open ›</a>` : ''}` : '<span class="text-orange-700 font-semibold">None open</span>'}</td>
+      <td class="pr-3 ${t.leverage === 'Not asked yet' ? 'text-orange-700' : 'text-green-700'} font-semibold">${esc(t.leverage)}</td></tr>`).join('')}</tbody>`
     : '<tbody><tr><td class="py-2 text-slate-500">No invoices for this person in the last 12 months.</td></tr></tbody>';
 }
 

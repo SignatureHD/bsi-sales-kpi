@@ -71,12 +71,13 @@ Colleen Francis, Nonstop Sales Boom ch. 2 (pp32-46). Tab **Radar** under This we
 | Attraction | New companies on the work list (Prospect, Lead, Prequalified tags) and deals at steps 1-2 | Prospect, Lead, Prequalified |
 | Participation | New companies with a deal from step 3 (Qualification), and new clients won in the last 4 months | Qualifying (3), Solution and evaluation (4-5), Quote out or won (6-8) |
 | Growth | Existing clients (Client tag, or invoiced before the deal): their deals, and clients invoiced over R25 000 in the last 12 months with no deal open (outer ring) | No deal open, Qualifying, Solution and evaluation, Quote out or won |
-| Leverage | Referral sources (the deal's Source mentions a referral, e.g. "One Insurance Referral") and contacts tagged `testimonial`, `case study` or `reference` | Reference, Referral or testimonial, Case study |
+| Leverage | Every client (over R25 000 in 12 months, or a new client won recently): how far each has come as an advocate (pp38-39, 43). Tags on a client contact: `leverage asked`, then `referral given`, `testimonial`, `reference`, `case study`; a deal whose Source names the client ("Barko Referral") also counts | Not asked yet, Asked, Gave a referral, testimonial or reference, Case study or speaks for us |
 
 - Dot size = rand value (the deal, or 12 months' invoicing for a client with no deal open). Dashed = no call or email in 14 days. Colour = the person (the deal or contact owner; for an account, whoever invoiced it most).
 - Company names are matched between finance and the CRM on the trading-as name, a whole-word prefix, or the same distinctive first word (`lib/radar.js`, `accountBook`). Clients under R25 000 (mostly individual learners) are counted, not plotted.
 - **Tunnel vision check** (pp25-31) per person: too much prospecting, closing or farming, and money on the table.
-- Benchmarks per state (pp40-43) and the **Top 10 Growth prospects** (p42).
+- Benchmarks per state (pp40-43), including **Return on client relationship** (12 months' invoicing plus deals the client referred), and the **Top 10 Growth prospects** (p42) with each client's Leverage status.
+- Referrers who are not clients (e.g. One Insurance) are **referral partners**: listed under Leverage, not plotted.
 
 ## Run
 
