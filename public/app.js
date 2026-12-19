@@ -163,7 +163,7 @@ function tile(label, value, sub = '', attrs = '') {
 // Which figures the "needed" numbers come from (shown on every activity card; can't be switched off).
 function basisLine(b) {
   if (!b) return '';
-  const find = b.plan ? `Finding new clients: from the ${b.plan.year} prospecting goals (${esc(b.plan.label)}).` : 'Finding new clients: Nonstop Sales Boom p54 ratios on the monthly target.';
+  const find = b.plan ? `Finding new clients: from the ${b.plan.year} prospecting goals (${esc(b.plan.label)}).` : 'Finding new clients: Nonstop Sales Boom ratios on the monthly target.';
   const rest = b.source === 'default' ? `Meetings and quotes: BSI starting figures (only ${b.decided} closed quote${b.decided === 1 ? '' : 's'} in the CRM so far; measured figures take over at 10).` : `Meetings and quotes: measured from ${b.decided} closed quotes.`;
   return `<p class="text-xs text-slate-500 mt-2">Based on: ${find} ${rest}</p>`;
 }
