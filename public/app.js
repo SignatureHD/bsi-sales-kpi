@@ -60,6 +60,7 @@ function tabGroups() {
     ['Today', [...(rep || mgr ? [['worklist', 'Work list']] : []), ...(rep ? [['me', 'My figures']] : [])]],
     ['This week', [['dashboard', 'Dashboard'], ['forecast', 'Forecast'], ['radar', 'Radar'], ['team', 'Team']]],
     ['The year', [...(mgr ? [['goals', 'Goals']] : []), ...(rep || mgr ? [['plan', mgr ? 'Plan' : 'My plan'], ['review', mgr ? 'Review' : 'My review']] : [])]],
+    ['Help', [['guide', 'How to use']]],
   ].filter(([, t]) => t.length);
 }
 function renderTabs() {
@@ -103,12 +104,22 @@ function renderStartHere() {
   el.querySelectorAll('[data-go]').forEach(b => b.onclick = () => { state.view = b.dataset.go; if (state.view === 'team') state.rep = ''; refresh(); });
 }
 
+// ---------- How to use: buttons open the page a step talks about; hide those this person can't open.
+function renderGuide() {
+  const has = k => tabGroups().some(([, t]) => t.some(([x]) => x === k));
+  document.querySelectorAll('#view-guide [data-go]').forEach(b => {
+    b.hidden = !has(b.dataset.go);
+    b.onclick = () => { state.view = b.dataset.go; if (state.view === 'team') state.rep = ''; window.scrollTo(0, 0); refresh(); };
+  });
+  document.querySelectorAll('#view-guide a[href^="#g-"]').forEach(a => a.onclick = e => { e.preventDefault(); document.querySelector(a.getAttribute('href'))?.scrollIntoView({ behavior: 'smooth' }); });
+}
+
 function scope() { return state.view === 'team' ? (state.rep || 'team') : 'me'; }
 
 async function refresh() {
   showError('');
   renderTabs();
-  $('view-kpis').hidden = ['settings', 'plan', 'review', 'worklist', 'forecast', 'dashboard', 'goals', 'radar'].includes(state.view);
+  $('view-kpis').hidden = ['settings', 'plan', 'review', 'worklist', 'forecast', 'dashboard', 'goals', 'radar', 'guide'].includes(state.view);
   $('view-radar').hidden = state.view !== 'radar';
   $('view-goals').hidden = state.view !== 'goals';
   $('view-forecast').hidden = state.view !== 'forecast';
@@ -117,6 +128,7 @@ async function refresh() {
   $('view-review').hidden = state.view !== 'review';
   $('view-settings').hidden = state.view !== 'settings';
   $('view-plan').hidden = state.view !== 'plan';
+  $('view-guide').hidden = state.view !== 'guide';
   try {
     if (state.view === 'settings') return await renderSettings();
     if (state.view === 'plan') return await renderPlan();
@@ -126,6 +138,7 @@ async function refresh() {
     if (state.view === 'dashboard') return await renderDashboard();
     if (state.view === 'radar') return await renderRadar();
     if (state.view === 'goals') return await renderGoals();
+    if (state.view === 'guide') return renderGuide();
     const [k, t, x] = await Promise.all([
       api(`/api/kpis?scope=${encodeURIComponent(scope())}&month=${state.month}`),
       api(`/api/trend?scope=${encodeURIComponent(scope())}&month=${state.month}`),
