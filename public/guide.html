@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="en-ZA">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>How to use the BSI Sales KPI app</title>
+  <link href="https://fonts.googleapis.com/css2?family=Open+Sans:wght@400;600;700&display=swap" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = { theme: { extend: {
+      fontFamily: { sans: ['Gilroy', 'Open Sans', 'system-ui', 'sans-serif'] },
+      colors: { plum: { DEFAULT: '#83488E', dark: '#5E2F67', light: '#F3EAF5' }, gold: '#F2C48D' } } } };
+  </script>
+  <style>
+    .card { background:#fff; border:1px solid #e2e8f0; border-radius:.9rem; padding:1.5rem; }
+    .num { width:2rem; height:2rem; border-radius:9999px; background:#83488E; color:#fff; font-weight:700; display:inline-flex; align-items:center; justify-content:center; flex:none; }
+    .call { width:1.4rem; height:1.4rem; border-radius:9999px; background:#E0631C; color:#fff; font-size:.75rem; font-weight:700; display:inline-flex; align-items:center; justify-content:center; flex:none; }
+    .mock { background:#f8fafc; border:1px dashed #cbd5e1; border-radius:.75rem; padding:1rem; position:relative; }
+    .mock-label { position:absolute; top:-.6rem; left:.75rem; background:#fff; padding:0 .4rem; font-size:.65rem; letter-spacing:.05em; text-transform:uppercase; color:#94a3b8; }
+    .open { display:inline-flex; align-items:center; gap:.35rem; font-size:.85rem; font-weight:600; color:#83488E; border:1px solid #83488E; border-radius:9999px; padding:.35rem .9rem; }
+    .open:hover { background:#83488E; color:#fff; }
+    p { line-height:1.6; }
+  </style>
+</head>
+<body class="bg-slate-100 text-slate-800">
+  <header class="bg-white border-b border-slate-200 sticky top-0 z-10">
+    <div class="max-w-5xl mx-auto px-5 py-3 flex items-center gap-4">
+      <img src="https://bsi-institute.co.za/wp-content/uploads/elementor/thumbs/bsi-logo-slogan-q5tqdd2pymwg10k203kl5yly1n7ux6tre7bkk4o6ao.png" alt="BSI" class="h-9" />
+      <div class="mr-auto font-semibold">How to use the Sales KPI app</div>
+      <a href="/" target="bsi-app" class="open">Open the app in another tab ↗</a>
+    </div>
+    <nav class="max-w-5xl mx-auto px-5 pb-3 flex flex-wrap gap-2 text-xs">
+      <a href="#why" class="px-3 py-1 rounded-full bg-plum-light text-plum-dark">1 · What it's for</a>
+      <a href="#who" class="px-3 py-1 rounded-full bg-plum-light text-plum-dark">2 · Why use it</a>
+      <a href="#data" class="px-3 py-1 rounded-full bg-plum-light text-plum-dark">3 · Where the numbers come from</a>
+      <a href="#around" class="px-3 py-1 rounded-full bg-plum-light text-plum-dark">4 · The screen</a>
+      <a href="#day" class="px-3 py-1 rounded-full bg-plum-light text-plum-dark">5 · Every day</a>
+      <a href="#week" class="px-3 py-1 rounded-full bg-plum-light text-plum-dark">6 · Every week</a>
+      <a href="#month" class="px-3 py-1 rounded-full bg-plum-light text-plum-dark">7 · Every month</a>
+      <a href="#manager" class="px-3 py-1 rounded-full bg-plum text-white">8 · Sales Manager: 5-minute read</a>
+    </nav>
+  </header>
+
+  <main class="max-w-5xl mx-auto px-5 py-8 space-y-8">
+    <p class="text-sm text-slate-500">Keep this guide in one tab and the app in another, and click along as you read. The pictures use example numbers.</p>
+
+    <!-- 1 -->
+    <section id="why" class="card scroll-mt-28">
+      <div class="flex items-center gap-3"><span class="num">1</span><h2 class="text-2xl font-bold">What the app is for</h2></div>
+      <p class="mt-3 text-lg">The app answers one question every day: <b>are we going to reach our sales target, and what must each salesperson do this week to get there?</b></p>
+      <p class="mt-2">Sales don't appear at the end of the month. They start weeks earlier as calls and meetings. The app follows every step, so a gap shows up while there's still time to fix it.</p>
+      <div class="mock mt-5"><span class="mock-label">The sales chain</span>
+        <div class="flex flex-wrap items-center gap-2 text-sm">
+          <div class="rounded-lg bg-white border px-3 py-2 text-center"><div class="font-semibold">Contacts</div><div class="text-xs text-slate-500">people to call</div></div><span class="text-plum text-xl">→</span>
+          <div class="rounded-lg bg-white border px-3 py-2 text-center"><div class="font-semibold">Meetings</div><div class="text-xs text-slate-500">they want to talk</div></div><span class="text-plum text-xl">→</span>
+          <div class="rounded-lg bg-white border px-3 py-2 text-center"><div class="font-semibold">Quotes</div><div class="text-xs text-slate-500">we send a price</div></div><span class="text-plum text-xl">→</span>
+          <div class="rounded-lg bg-white border px-3 py-2 text-center"><div class="font-semibold">Signed</div><div class="text-xs text-slate-500">they say yes</div></div><span class="text-plum text-xl">→</span>
+          <div class="rounded-lg bg-plum text-white px-3 py-2 text-center"><div class="font-semibold">Invoiced</div><div class="text-xs text-white/80">money billed</div></div>
+        </div>
+        <div class="grid grid-cols-2 mt-3 text-xs text-slate-500"><div>◀ <b>Early warning:</b> you can still change these this week</div><div class="text-right"><b>The result:</b> already happened ▶</div></div>
+      </div>
+      <p class="mt-4">If a salesperson has too few meetings this month, they'll have too few quotes next month and too little invoicing the month after. The app shows that today, not in three months' time.</p>
+    </section>
+
+    <!-- 2 -->
+    <section id="who" class="card scroll-mt-28">
+      <div class="flex items-center gap-3"><span class="num">2</span><h2 class="text-2xl font-bold">Why use it</h2></div>
+      <div class="grid md:grid-cols-2 gap-4 mt-4">
+        <div class="rounded-xl border border-slate-200 p-4">
+          <h3 class="font-semibold text-lg">The salesperson</h3>
+          <ul class="mt-2 space-y-2 text-sm list-disc pl-5">
+            <li><b>Knows who to contact today.</b> The Work list shows the people waiting for a call, oldest first.</li>
+            <li><b>Sees whether they're on track before month-end,</b> not after.</li>
+            <li><b>Knows exactly what's short:</b> for example, "you need 3 more meetings this month".</li>
+            <li><b>No spreadsheets.</b> Everything comes from the CRM and the invoices.</li>
+          </ul>
+        </div>
+        <div class="rounded-xl border-2 border-plum p-4">
+          <h3 class="font-semibold text-lg">The Sales Manager</h3>
+          <ul class="mt-2 space-y-2 text-sm list-disc pl-5">
+            <li><b>Knows in five minutes whether the month is safe,</b> without asking everyone for an update.</li>
+            <li><b>Spots problems weeks early:</b> stuck deals, deals nobody has touched, people who aren't booking meetings.</li>
+            <li><b>Runs the Monday and Friday meetings from one screen</b> instead of collecting spreadsheets.</li>
+            <li><b>Coaches with facts.</b> Each person is measured against their own target and plan, so it's fair.</li>
+            <li><b>Keeps a record:</b> the monthly review is saved and can be printed as a PDF.</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3 -->
+    <section id="data" class="card scroll-mt-28">
+      <div class="flex items-center gap-3"><span class="num">3</span><h2 class="text-2xl font-bold">Where the numbers come from</h2></div>
+      <p class="mt-3">Nobody types figures into the app. It reads them on its own and updates every 10 to 15 minutes.</p>
+      <div class="mock mt-5"><span class="mock-label">How it fits together</span>
+        <div class="grid md:grid-cols-[1fr_auto_1fr] gap-4 items-center text-sm">
+          <div class="space-y-2">
+            <div class="bg-white border rounded-lg p-3"><b>Our CRM</b><div class="text-xs text-slate-500">deals and their steps, contact tags, calls, emails, meetings, notes</div></div>
+            <div class="bg-white border rounded-lg p-3"><b>Invoicing</b><div class="text-xs text-slate-500">what BSI billed, per client and per salesperson</div></div>
+            <div class="bg-white border rounded-lg p-3"><b>Targets and plans</b><div class="text-xs text-slate-500">monthly budgets and each person's plan, set in the app</div></div>
+          </div>
+          <div class="text-plum text-3xl text-center">→</div>
+          <div class="bg-plum text-white rounded-xl p-5 text-center"><div class="text-lg font-bold">Sales KPI app</div><div class="text-sm text-white/80 mt-1">one picture of where we stand</div></div>
+        </div>
+      </div>
+      <p class="mt-4 rounded-lg bg-plum-light p-3 text-sm"><b>Remember:</b> if a number looks wrong, fix it in the CRM, not in the app. It's usually a deal on the wrong step, a deal without a value or close date, or a contact without its tag.</p>
+    </section>
+
+    <!-- 4 -->
+    <section id="around" class="card scroll-mt-28">
+      <div class="flex items-center gap-3"><span class="num">4</span><h2 class="text-2xl font-bold">The screen</h2></div>
+      <p class="mt-3">Every page has the same top part. Here's what each piece is for.</p>
+      <div class="mock mt-5"><span class="mock-label">Top of every page</span>
+        <div class="flex flex-wrap items-center gap-3 text-sm">
+          <span class="call">A</span>
+          <div class="flex items-center gap-1"><span class="text-[10px] uppercase text-slate-400 px-1">Today</span><div class="flex gap-1 bg-slate-200 rounded-lg p-1"><span class="px-3 py-1 rounded-md bg-white shadow text-plum font-semibold">Work list</span><span class="px-3 py-1 text-slate-600">My figures</span></div></div>
+          <div class="flex items-center gap-1"><span class="text-[10px] uppercase text-slate-400 px-1">This week</span><div class="flex gap-1 bg-slate-200 rounded-lg p-1"><span class="px-3 py-1 text-slate-600">Dashboard</span><span class="px-3 py-1 text-slate-600">Forecast</span><span class="px-3 py-1 text-slate-600">Radar</span><span class="px-3 py-1 text-slate-600">Team</span></div></div>
+          <div class="flex items-center gap-1"><span class="text-[10px] uppercase text-slate-400 px-1">The year</span><div class="flex gap-1 bg-slate-200 rounded-lg p-1"><span class="px-3 py-1 text-slate-600">Plan</span><span class="px-3 py-1 text-slate-600">Review</span></div></div>
+        </div>
+        <div class="flex flex-wrap items-center gap-2 mt-4 text-sm bg-white border border-plum/30 rounded-xl px-3 py-2">
+          <span class="call">B</span><span class="font-semibold text-plum">Start here · Monday: start the week</span>
+          <span class="rounded-full px-3 py-1 bg-plum-light text-plum-dark"><b>1</b> Dashboard · clear the deals needing action</span><span class="text-slate-300">›</span>
+          <span class="rounded-full px-3 py-1 bg-plum-light text-plum-dark"><b>2</b> Work list · plan this week's calls and meetings</span>
+        </div>
+        <div class="flex items-center gap-3 mt-4 text-sm"><span class="call">C</span><span class="border rounded-md bg-white px-2">‹</span><span class="font-semibold">December 2026</span><span class="border rounded-md bg-white px-2">›</span></div>
+      </div>
+      <div class="mt-5 space-y-3 text-sm">
+        <div class="flex gap-3"><span class="call">A</span><p><b>The tabs are the pages.</b> They're sorted by how often you need them: <b>Today</b> for daily work, <b>This week</b> for the Monday and Friday meetings, and <b>The year</b> for planning and the monthly review. Click a tab to open that page.</p></div>
+        <div class="flex gap-3"><span class="call">B</span><p><b>"Start here" is your to-do list for today.</b> It tells you which pages to open, in what order, and why. Just click the numbered buttons one after the other. It changes with the day: on Monday it sends you to the deals that need attention, on Friday to the forecast for the team meeting, and in the last days of the month it adds the monthly review.</p></div>
+        <div class="flex gap-3"><span class="call">C</span><p><b>The ‹ › arrows change the month.</b> Use them to look back at last month or ahead to next month.</p></div>
+      </div>
+      <p class="mt-4 text-sm text-slate-500">The Sales Manager also sees a gear icon for Settings (budgets and who can sign in). On the Team page, a drop-down lets the manager look at one person.</p>
+    </section>
+
+    <!-- 5 -->
+    <section id="day" class="card scroll-mt-28">
+      <div class="flex items-center gap-3"><span class="num">5</span><h2 class="text-2xl font-bold">Every day</h2></div>
+
+      <h3 class="font-semibold text-lg mt-5">Work list: who to contact today</h3>
+      <div class="grid md:grid-cols-2 gap-5 mt-2 items-start">
+        <div class="mock"><span class="mock-label">Example</span>
+          <table class="w-full text-xs"><thead class="text-slate-400 text-left"><tr><th class="pb-1">Contact</th><th>Tag</th><th>Last contact</th></tr></thead><tbody>
+            <tr class="bg-orange-50 text-orange-700"><td class="py-1.5 pl-1">Thabo M. · Acme Credit</td><td>lead</td><td>19 days ago</td></tr>
+            <tr><td class="py-1.5 pl-1">Anne K. · Fin Collect</td><td>prospect</td><td>3 days ago</td></tr>
+            <tr><td class="py-1.5 pl-1">Sipho N. · DebtCare</td><td>prequalified</td><td>yesterday</td></tr>
+          </tbody></table>
+        </div>
+        <div class="text-sm space-y-2">
+          <p>Everyone you're busy with: prospects, leads and prequalified contacts.</p>
+          <p><b class="text-orange-700">Orange rows</b> haven't been contacted in 14 days. Call them first.</p>
+          <p>After each call or email, log it in the CRM. When someone moves forward, change their tag.</p>
+          <a href="/?view=worklist" target="bsi-app" class="open">Open the Work list ↗</a>
+        </div>
+      </div>
+
+      <h3 class="font-semibold text-lg mt-8">My figures: am I on track this month?</h3>
+      <div class="mock mt-2"><span class="mock-label">Example: read it left to right</span>
+        <div class="grid grid-cols-2 md:grid-cols-5 gap-2 text-center text-sm">
+          <div class="bg-white border rounded-lg p-3"><div class="text-xs text-slate-500">New-client meetings</div><div class="text-2xl font-bold text-orange-600">3</div><div class="text-xs text-orange-600">need 6</div></div>
+          <div class="bg-white border rounded-lg p-3"><div class="text-xs text-slate-500">Quotes issued</div><div class="text-2xl font-bold text-orange-600">2</div><div class="text-xs text-orange-600">need 4</div></div>
+          <div class="bg-white border rounded-lg p-3"><div class="text-xs text-slate-500">Pipeline coverage</div><div class="text-2xl font-bold text-green-700">3.4x</div><div class="text-xs text-green-700">aim 3x</div></div>
+          <div class="bg-white border rounded-lg p-3"><div class="text-xs text-slate-500">Signed this month</div><div class="text-2xl font-bold">R180k</div></div>
+          <div class="bg-plum text-white rounded-lg p-3"><div class="text-xs text-white/80">Invoiced this month</div><div class="text-2xl font-bold">R410k</div><div class="text-xs text-white/80">of R600k</div></div>
+        </div>
+      </div>
+      <div class="text-sm space-y-2 mt-3">
+        <p>The tiles follow the sales chain from section 1. <b>Find the first orange tile from the left: that's where to put your effort.</b> In this example, too few meetings means too few quotes later, even though this month's invoicing looks fine.</p>
+        <p>Also clear the "No next step" and "Discovery over 30 days" lists. Each item there is a deal to update today.</p>
+        <a href="/?view=me" target="bsi-app" class="open">Open My figures ↗</a>
+      </div>
+    </section>
+
+    <!-- 6 -->
+    <section id="week" class="card scroll-mt-28">
+      <div class="flex items-center gap-3"><span class="num">6</span><h2 class="text-2xl font-bold">Every week</h2></div>
+
+      <h3 class="font-semibold text-lg mt-5">Monday · Dashboard: what needs fixing in our deals</h3>
+      <p class="text-sm mt-1">Start with <b>Deals needing action</b> and give each deal a next step and a date. Then look at the <b>Funnel</b>: a big drop between two steps shows where deals get stuck. <b>Where deals come from</b> shows which sources bring in business.</p>
+      <a href="/?view=dashboard" target="bsi-app" class="open mt-2">Open the Dashboard ↗</a>
+
+      <h3 class="font-semibold text-lg mt-8">Friday · Forecast: will we hit the number?</h3>
+      <div class="grid md:grid-cols-2 gap-5 mt-2 items-start">
+        <div class="mock"><span class="mock-label">Example</span>
+          <svg viewBox="0 0 320 170" class="w-full">
+            <line x1="20" y1="40" x2="310" y2="40" stroke="#334155" stroke-dasharray="5 4"/><text x="306" y="34" font-size="10" text-anchor="end" fill="#334155">Target</text>
+            <rect x="45" y="55" width="50" height="95" fill="#83488E" rx="4"/><rect x="45" y="20" width="50" height="35" fill="#F2C48D" rx="4"/>
+            <rect x="135" y="95" width="50" height="55" fill="#83488E" rx="4"/><rect x="135" y="55" width="50" height="40" fill="#F2C48D" rx="4"/>
+            <rect x="225" y="130" width="50" height="20" fill="#83488E" rx="4"/><rect x="225" y="110" width="50" height="20" fill="#F2C48D" rx="4"/>
+            <text x="70" y="165" font-size="10" text-anchor="middle" fill="#64748b">Jan</text><text x="160" y="165" font-size="10" text-anchor="middle" fill="#64748b">Feb</text><text x="250" y="165" font-size="10" text-anchor="middle" fill="#64748b">Mar</text>
+          </svg>
+          <div class="flex gap-4 text-xs mt-1"><span><span class="inline-block w-3 h-3 rounded-sm bg-plum align-middle"></span> Signed</span><span><span class="inline-block w-3 h-3 rounded-sm bg-gold align-middle"></span> Quotes out (pipeline)</span></div>
+        </div>
+        <div class="text-sm space-y-2">
+          <p><b>Purple</b> is signed business. <b>Gold</b> is quotes still waiting for an answer. The dashed line is the target.</p>
+          <p>We win roughly one quote in three, so the gold needs to be about <b>three times</b> what's still missing. That's the <b>coverage</b> figure: green at 3x or more, amber from 2x to 3x, red under 2x.</p>
+          <p>In the example, January is safe, February is tight and March needs more quotes now.</p>
+          <a href="/?view=forecast" target="bsi-app" class="open">Open the Forecast ↗</a>
+        </div>
+      </div>
+
+      <h3 class="font-semibold text-lg mt-8">Radar: are we growing in a balanced way?</h3>
+      <div class="grid md:grid-cols-2 gap-5 mt-2 items-start">
+        <div class="mock"><span class="mock-label">Example</span>
+          <svg viewBox="0 0 220 220" class="w-full max-w-xs mx-auto">
+            <circle cx="110" cy="110" r="100" fill="#f1f5f9" stroke="#cbd5e1"/><circle cx="110" cy="110" r="66" fill="none" stroke="#cbd5e1"/><circle cx="110" cy="110" r="33" fill="#F3EAF5" stroke="#cbd5e1"/>
+            <line x1="110" y1="10" x2="110" y2="210" stroke="#cbd5e1"/><line x1="10" y1="110" x2="210" y2="110" stroke="#cbd5e1"/>
+            <text x="20" y="22" font-size="10" fill="#64748b">Attraction</text><text x="146" y="22" font-size="10" fill="#64748b">Participation</text>
+            <text x="20" y="205" font-size="10" fill="#64748b">Leverage</text><text x="160" y="205" font-size="10" fill="#64748b">Growth</text>
+            <circle cx="60" cy="60" r="5" fill="#94a3b8"/><circle cx="80" cy="45" r="4" fill="#94a3b8"/><circle cx="140" cy="80" r="9" fill="#83488E"/><circle cx="160" cy="60" r="6" fill="#83488E" fill-opacity=".6" stroke="#83488E" stroke-dasharray="2 2"/>
+            <circle cx="130" cy="130" r="12" fill="#5E2F67"/><circle cx="160" cy="150" r="8" fill="#5E2F67"/><circle cx="60" cy="160" r="6" fill="#E0631C"/>
+            <text x="110" y="114" font-size="9" text-anchor="middle" fill="#5E2F67">money</text>
+          </svg>
+        </div>
+        <div class="text-sm space-y-2">
+          <p>Every client and prospect is a dot. <b>The closer to the centre, the closer to money.</b> Bigger dots are bigger rands. A dashed dot hasn't been contacted in 14 days.</p>
+          <ul class="list-disc pl-5 space-y-1">
+            <li><b>Attraction:</b> new names we're trying to reach</li>
+            <li><b>Participation:</b> new clients with a deal in progress</li>
+            <li><b>Growth:</b> more business from existing clients</li>
+            <li><b>Leverage:</b> clients who refer us or give testimonials</li>
+          </ul>
+          <p>A healthy book has dots in all four. If one is empty, that's the warning.</p>
+          <a href="/?view=radar" target="bsi-app" class="open">Open the Radar ↗</a>
+        </div>
+      </div>
+
+      <h3 class="font-semibold text-lg mt-8">Team: how everyone is tracking</h3>
+      <p class="text-sm mt-1">Each person gets a card with their own target and their own activity plan, so everyone is compared fairly whatever the size of their area. Click a person to see their figures.</p>
+      <a href="/?view=team" target="bsi-app" class="open mt-2">Open Team ↗</a>
+    </section>
+
+    <!-- 7 -->
+    <section id="month" class="card scroll-mt-28">
+      <div class="flex items-center gap-3"><span class="num">7</span><h2 class="text-2xl font-bold">Every month and year</h2></div>
+      <div class="mock mt-5"><span class="mock-label">From the year's number to today's calls</span>
+        <div class="flex flex-wrap items-center gap-2 text-sm">
+          <div class="bg-white border rounded-lg px-3 py-2"><b>Goals</b><div class="text-xs text-slate-500">new revenue we still need this year</div></div><span class="text-plum text-xl">→</span>
+          <div class="bg-white border rounded-lg px-3 py-2"><b>New clients</b><div class="text-xs text-slate-500">how many that takes</div></div><span class="text-plum text-xl">→</span>
+          <div class="bg-white border rounded-lg px-3 py-2"><b>Plan</b><div class="text-xs text-slate-500">each person's meetings and quotes per month</div></div><span class="text-plum text-xl">→</span>
+          <div class="bg-plum text-white rounded-lg px-3 py-2"><b>Review</b><div class="text-xs text-white/80">each month: plan against actual</div></div>
+        </div>
+      </div>
+      <div class="text-sm space-y-2 mt-4">
+        <p><b>Goals</b> (Sales Manager) turns the year's target into the number of new clients and the activity needed to win them.</p>
+        <p><b>Plan</b> is each person's share of that: how many meetings and quotes they need each month. Their real results are shown next to the plan.</p>
+        <p><b>Review</b> is the month-end meeting between the salesperson and the Sales Manager. The salesperson writes down why any number is behind and what they'll do about it. The manager adds coaching, then it's saved and printed. Everyone can see the results, but the review itself stays private between the two of them.</p>
+        <div class="flex flex-wrap gap-2"><a href="/?view=goals" target="bsi-app" class="open">Open Goals ↗</a><a href="/?view=plan" target="bsi-app" class="open">Open the Plan ↗</a><a href="/?view=review" target="bsi-app" class="open">Open the Review ↗</a></div>
+      </div>
+    </section>
+
+    <!-- 8 -->
+    <section id="manager" class="card border-2 border-plum scroll-mt-28">
+      <div class="flex items-center gap-3"><span class="num">8</span><h2 class="text-2xl font-bold">Sales Manager: the 5-minute read</h2></div>
+      <p class="mt-3">Five questions, in this order. Each one names the page to open and what good and bad look like.</p>
+      <div class="overflow-x-auto mt-4">
+        <table class="w-full text-sm">
+          <thead class="text-left text-slate-500 border-b"><tr><th class="py-2 pr-3">Question</th><th class="pr-3">Open</th><th class="pr-3 text-green-700">Good</th><th class="text-red-700">Act when</th></tr></thead>
+          <tbody class="divide-y">
+            <tr><td class="py-2 pr-3 font-semibold">1. Will we hit this month and next?</td><td class="pr-3"><a href="/?view=forecast" target="bsi-app" class="text-plum underline">Forecast</a></td><td class="pr-3">Purple reaches the target, or coverage is 3x or more</td><td>Coverage under 2x (red)</td></tr>
+            <tr><td class="py-2 pr-3 font-semibold">2. Is everyone doing enough of the right work?</td><td class="pr-3"><a href="/?view=team" target="bsi-app" class="text-plum underline">Team</a></td><td class="pr-3">Meetings and quotes at or above plan</td><td>Someone is behind on meetings two weeks in a row</td></tr>
+            <tr><td class="py-2 pr-3 font-semibold">3. Where is money at risk?</td><td class="pr-3"><a href="/?view=dashboard" target="bsi-app" class="text-plum underline">Dashboard</a></td><td class="pr-3">Few deals needing action</td><td>Big deals with no next step, or untouched for 14 days</td></tr>
+            <tr><td class="py-2 pr-3 font-semibold">4. Are we relying on too few clients?</td><td class="pr-3"><a href="/?view=radar" target="bsi-app" class="text-plum underline">Radar</a></td><td class="pr-3">Dots in all four parts; new clients coming in</td><td>Attraction is empty and a few clients carry the invoicing</td></tr>
+            <tr><td class="py-2 pr-3 font-semibold">5. Are our clients helping us sell?</td><td class="pr-3"><a href="/?view=radar" target="bsi-app" class="text-plum underline">Radar · Leverage</a></td><td class="pr-3">Clients asked for referrals every month</td><td>Most clients never asked</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="mt-4 rounded-lg bg-plum-light p-3 text-sm"><b>The rule:</b> look at the early numbers (meetings, quotes, coverage) before the invoicing. Invoicing tells you what already happened; the early numbers tell you what's coming. Coach each person on the first short link in their chain, and keep the feedback for the private monthly review.</p>
+    </section>
+  </main>
+</body>
+</html>

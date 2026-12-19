@@ -60,14 +60,15 @@ function tabGroups() {
     ['Today', [...(rep || mgr ? [['worklist', 'Work list']] : []), ...(rep ? [['me', 'My figures']] : [])]],
     ['This week', [['dashboard', 'Dashboard'], ['forecast', 'Forecast'], ['radar', 'Radar'], ['team', 'Team']]],
     ['The year', [...(mgr ? [['goals', 'Goals']] : []), ...(rep || mgr ? [['plan', mgr ? 'Plan' : 'My plan'], ['review', mgr ? 'Review' : 'My review']] : [])]],
-    ['Help', [['guide', 'How to use']]],
+    ['Help', [['guide', 'How to use ↗']]],
   ].filter(([, t]) => t.length);
 }
 function renderTabs() {
   $('tabs').innerHTML = tabGroups().map(([g, tabs], i) =>
     `${i ? '<span class="hidden sm:block w-px h-6 bg-slate-200 mx-1"></span>' : ''}<div class="flex items-center gap-1"><span class="text-[10px] uppercase tracking-wide text-slate-400 px-1">${g}</span><div class="flex gap-1 bg-slate-100 rounded-lg p-1">${
       tabs.map(([k, label]) => `<button data-tab="${k}" class="px-3 py-1.5 rounded-md ${state.view === k ? 'bg-white shadow text-plum font-semibold' : 'text-slate-600'}">${label}</button>`).join('')}</div></div>`).join('');
-  $('tabs').querySelectorAll('button').forEach(b => b.onclick = () => { state.view = b.dataset.tab; refresh(); });
+  // How to use opens the guide in its own browser tab, so people can read it and click around the app side by side.
+  $('tabs').querySelectorAll('button').forEach(b => b.onclick = () => { if (b.dataset.tab === 'guide') { window.open('/guide.html', 'bsi-guide'); return; } state.view = b.dataset.tab; refresh(); });
   $('rep-pick').hidden = state.view !== 'team';
   $('settings-btn').hidden = !me.isManager;
   $('settings-btn').classList.toggle('text-plum', state.view === 'settings');
@@ -104,22 +105,12 @@ function renderStartHere() {
   el.querySelectorAll('[data-go]').forEach(b => b.onclick = () => { state.view = b.dataset.go; if (state.view === 'team') state.rep = ''; refresh(); });
 }
 
-// ---------- How to use: buttons open the page a step talks about; hide those this person can't open.
-function renderGuide() {
-  const has = k => tabGroups().some(([, t]) => t.some(([x]) => x === k));
-  document.querySelectorAll('#view-guide [data-go]').forEach(b => {
-    b.hidden = !has(b.dataset.go);
-    b.onclick = () => { state.view = b.dataset.go; if (state.view === 'team') state.rep = ''; window.scrollTo(0, 0); refresh(); };
-  });
-  document.querySelectorAll('#view-guide a[href^="#g-"]').forEach(a => a.onclick = e => { e.preventDefault(); document.querySelector(a.getAttribute('href'))?.scrollIntoView({ behavior: 'smooth' }); });
-}
-
 function scope() { return state.view === 'team' ? (state.rep || 'team') : 'me'; }
 
 async function refresh() {
   showError('');
   renderTabs();
-  $('view-kpis').hidden = ['settings', 'plan', 'review', 'worklist', 'forecast', 'dashboard', 'goals', 'radar', 'guide'].includes(state.view);
+  $('view-kpis').hidden = ['settings', 'plan', 'review', 'worklist', 'forecast', 'dashboard', 'goals', 'radar'].includes(state.view);
   $('view-radar').hidden = state.view !== 'radar';
   $('view-goals').hidden = state.view !== 'goals';
   $('view-forecast').hidden = state.view !== 'forecast';
@@ -128,7 +119,6 @@ async function refresh() {
   $('view-review').hidden = state.view !== 'review';
   $('view-settings').hidden = state.view !== 'settings';
   $('view-plan').hidden = state.view !== 'plan';
-  $('view-guide').hidden = state.view !== 'guide';
   try {
     if (state.view === 'settings') return await renderSettings();
     if (state.view === 'plan') return await renderPlan();
@@ -138,7 +128,6 @@ async function refresh() {
     if (state.view === 'dashboard') return await renderDashboard();
     if (state.view === 'radar') return await renderRadar();
     if (state.view === 'goals') return await renderGoals();
-    if (state.view === 'guide') return renderGuide();
     const [k, t, x] = await Promise.all([
       api(`/api/kpis?scope=${encodeURIComponent(scope())}&month=${state.month}`),
       api(`/api/trend?scope=${encodeURIComponent(scope())}&month=${state.month}`),
@@ -1731,7 +1720,8 @@ async function start() {
   } catch (e) { $('signin-msg').textContent = e.message; showSignin(); return; }
   $('signin').hidden = true; $('app').hidden = false;
   if (me.crmUserId && !me.canSeeTeam) state.db.who = me.crmUserId; // a rep's Dashboard opens on their own deals
-  state.view = dayPlan().open; // the app opens on the right page for the day
+  const asked = params.get('view'); // links from the guide open a named page
+  state.view = asked && asked !== 'guide' && tabGroups().some(([, t]) => t.some(([x]) => x === asked)) ? asked : dayPlan().open; // else the right page for the day
   if (me.viewAs) {
     $('view-as-bar').hidden = false;
     $('view-as-bar').innerHTML = `<b>You are viewing the app as ${esc(me.viewAs.name)}.</b> This is exactly what they see. Nothing can be changed here. <button id="view-as-close" class="ml-auto underline font-semibold">Close this view</button>`;
